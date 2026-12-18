@@ -70,6 +70,25 @@
 { "text": "신청서와 장애인진단서 등을", "final": false }
 ```
 
+### 스마트폰 → 서버 영상 전송 (`/ws/capture`)
+
+- 바이너리 메시지 1개가 JPEG 프레임 1장이다. 캔버스에서 약 15fps로 만들고 `MediaRecorder`는 쓰지 않는다.
+- 텍스트 메시지는 `{"type": "word_start"}`와 `{"type": "word_end"}`다. 두 신호 사이의 프레임이 한 단어 구간이다.
+- 서버는 프레임을 메모리에서 좌표로 바꾼 뒤 바로 버리고, `word_end`에 단어 인식 결과 형식으로 응답한다.
+- 태블릿은 `/ws/events`로 `{"type": "word", ...인식 결과}`와 `{"type": "sentence", ...문장}`을 받는다.
+- `SIGNLENS_MOCK=1`일 때만 `word_end`에 `"mock_retry": true`를 넣어 다시 입력 상황을 만들 수 있다.
+
+### 좌표 저장 파일 (`data/capture/{단어}/{화자코드}_{회차}.npz`)
+
+```
+pose (T,33,4) x,y,z,visibility | left_hand (T,21,3) | right_hand (T,21,3) | face (T,478,3)
+pose_ok (T,) | hand_ok (T,2) 왼손, 오른손 | face_ok (T,)   # 검출 여부. 0으로 채운 프레임과 구분한다
+meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, img_h, mirrored, mp_version
+```
+
+- 좌표는 MediaPipe 원본 0~1 값이다. 정규화는 학습과 추론이 같은 전처리 함수로 한다.
+- 영상은 저장하지 않는다. 이 파일은 `data/` 아래에 두므로 커밋하지 않는다.
+
 - IMPORTANT: 형식을 바꾸면 이 절과 양쪽 코드를 함께 고치고, 팀에 알려야 한다고 말한다.
 
 ## 좌표와 모델
@@ -160,15 +179,32 @@
 - PR 제목 예: `[FEAT] 직원 음성 인식 및 태블릿 자막 표시 기능 구현`. 본문은 두괄식으로 쓰고 이슈는 `Connected: #이슈번호`로 연결한다.
 - PR 체크리스트는 실제로 확인한 항목만 체크한다.
 
+## 기술 스택
+
+- 서버: Python 3.11, FastAPI, uvicorn, WebSocket. `web/`과 `capture/`는 빌드 없는 정적 HTML과 JS이고 FastAPI가 서빙한다.
+- 임시 구현은 `SIGNLENS_MOCK=1`(기본값)로 켠다. 실제 구현으로 바꾸면 0으로 끈다.
+- 서버 설정은 `.env`(`.env.example` 참고)에서 읽는다. 코드 컨벤션은 아직 없다.
+
 ## 실행 명령
 
-아직 정해지지 않았다. 서버 실행, 화면 실행, 학습, 평가 명령이 실제로 동작하면 그 명령을 여기에 적는다. 확인하지 않은 명령은 적지 않는다.
+저장소 루트에서 실행한다. 아래 명령은 임시 데이터 기준으로 확인했다.
+
+```
+pip install -r server/requirements.txt     # 서버 실행
+python -m server                           # https://노트북IP:8443/ (태블릿), /capture/ (스마트폰)
+pip install -r eval/requirements.txt       # 평가 도구
+python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
+```
+
+- `model/requirements.txt`(MediaPipe 등)는 좌표 추출 담당이 설치와 동작을 확인한 뒤 명령을 추가한다.
+- 인증서가 없으면 HTTP로 뜬다. 스마트폰 카메라를 쓰려면 README의 HTTPS 절을 따른다.
+- 학습과 평가 명령은 아직 없다.
 
 ## 아직 정하지 않은 것
 
 아래 항목은 임의로 확정하지 말고 담당자에게 묻는다. 정해지면 해당 절에 반영하고 여기서 지운다.
 
 - 번역에 쓸 LLM의 이름과 API 주소
-- 기술 스택과 코드 컨벤션(서버 후보: FastAPI, WebSocket). 코드 컨벤션은 스택이 정해진 뒤에 추가한다.
+- 코드 컨벤션(스택은 정해졌다)
 - 인식 확률 기준값, 고정 프레임 수
 - 평가용 팀원
