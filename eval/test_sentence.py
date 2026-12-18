@@ -97,7 +97,8 @@ def test_unusable_output_falls_back():
         "줄바꿈": llm_json("첫 줄\n둘째 줄"),
         "100자 초과": llm_json("가" * 101),
         "입력에 없는 단어": llm_json(used=("장애인", "등록", "복지카드")),
-        "need_retry": llm_json(need_retry=True),
+        "단어를 빠뜨림": llm_json("장애인 등록이에요.", used=("장애인", "등록")),
+        "used_words 비어 있음": llm_json(used=()),
     }
     for name, bad in cases.items():
 
@@ -134,12 +135,68 @@ def test_reject_reason_logged_without_content():
     assert "입력에 없는 단어" in text and secret not in text, text
 
 
-def test_used_words_subset_is_ok():
+def test_all_input_words_must_be_in_used_words():
     async def ok(words, q):
-        return llm_json("서류는 어디에 있나요?", used=("서류", "어디"))
+        return llm_json("서류는 어디에 있나요?", used=("어디", "서류"))  # 순서는 상관없다
 
     use_llm(ok)
     assert run(["서류", "어디"]) == {"sentence": "서류는 어디에 있나요?", "source": "llm"}
+
+    async def omit(words, q):
+        return llm_json("서류는 어디에 있나요?", used=("서류",))
+
+    use_llm(omit)
+    assert run(["서류", "어디"]) == {"sentence": "서류는 어디에서 받나요?", "source": "template"}
+
+
+def test_need_retry_is_not_replaced_by_template():
+    async def retry(words, q):
+        return llm_json("", used=(), need_retry=True)
+
+    use_llm(retry)
+    assert run(["어디", "방법", "장애인"], False) == {"sentence": "", "source": "llm", "retry": True}
+    assert run(["서류", "어디"]) == {"sentence": "", "source": "llm", "retry": True}  # 문장 틀이 있어도 쓰지 않는다
+
+
+def test_api_need_retry_uses_word_retry_format():
+    async def retry(words, q):
+        return llm_json("", used=(), need_retry=True)
+
+    use_llm(retry)
+    with TestClient(srv.app) as client:
+        with client.websocket_connect("/ws/events") as ev:
+            res = client.post("/api/sentence", json={"words": ["어디", "방법", "장애인"], "is_question": False})
+            assert res.status_code == 200
+            assert res.json() == srv.RETRY_WORD, res.json()
+            seen = []
+            for _ in range(5):
+                m = ev.receive_json()
+                seen.append(m["type"])
+                if m["type"] == "word":
+                    assert m["status"] == "retry" and m["word"] is None
+                    break
+            assert "word" in seen and "sentence" not in seen, seen
+
+
+def test_merge_words_keeps_max_confidence():
+    from server.conversation import merge_words
+
+    got = merge_words([
+        {"word": "서류", "confidence": 0.8},
+        {"word": "서류", "confidence": 0.9},
+        {"word": "어디", "confidence": 0.7},
+        {"word": "서류", "confidence": 0.75},
+    ])
+    assert got == [
+        {"word": "서류", "confidence": 0.9},
+        {"word": "어디", "confidence": 0.7},
+        {"word": "서류", "confidence": 0.75},
+    ], got
+
+
+def test_prompt_has_new_rules():
+    assert "need_retry" in sen._SYSTEM_PROMPT and "알고 싶어요" in sen._SYSTEM_PROMPT
+    assert sen._SYSTEM_PROMPT.count("→") == 4
 
 
 def test_merge_repeats():
