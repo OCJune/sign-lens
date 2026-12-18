@@ -8,6 +8,8 @@ import json
 import logging
 import os
 
+from pydantic import BaseModel
+
 log = logging.getLogger("signlens.sentence")
 
 # 모델 이름은 LLM_MODEL로 바꾼다. 기본값은 공식 문서에서 확인한 최신 Flash 모델이다.
@@ -15,6 +17,16 @@ DEFAULT_MODEL = "gemini-3.8-flash"
 # 단어 입력 완료부터 문장 표시까지 3초 이내가 목표라서, LLM에는 그보다 짧게 준다.
 DEFAULT_TIMEOUT_SEC = 2.0
 MAX_SENTENCE_CHARS = 100
+# max_output_tokens에는 사고 토큰이 함께 들어간다(Gemini 공식 문서). 한도가 작으면 JSON이 잘리므로
+# 넉넉히 두고, 지연은 thinking_level(low, gemini-3.8-flash의 가장 낮은 수준)로 줄인다.
+MAX_OUTPUT_TOKENS = 1024
+
+
+class _LlmOutput(BaseModel):
+    # LLM이 돌려주는 JSON의 모양. response_schema로 Gemini에 알린다.
+    sentence: str
+    used_words: list[str]
+    need_retry: bool
 
 _SYSTEM_PROMPT = (
     "너는 수어 통역 보조다. 농인이 수어로 표현한 단어 배열을 공공기관 직원이 이해할 "
@@ -93,7 +105,9 @@ async def _call_llm(api_key: str, words: list[str], is_question: bool) -> str:
         config=types.GenerateContentConfig(
             system_instruction=_SYSTEM_PROMPT,
             temperature=0.2,
-            max_output_tokens=200,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            response_mime_type="application/json",
+            response_schema=_LlmOutput,
             thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
             http_options=types.HttpOptions(timeout=int(llm_timeout() * 1000)),
         ),
@@ -101,8 +115,29 @@ async def _call_llm(api_key: str, words: list[str], is_question: bool) -> str:
     return response.text or ""
 
 
-def _usable(text: str) -> bool:
-    return bool(text) and "\n" not in text and len(text) <= MAX_SENTENCE_CHARS
+def _validate(text: str, words: list[str]) -> tuple[str | None, str]:
+    """LLM 응답을 검사한다. 쓸 수 있으면 (문장, ""), 아니면 (None, 사유)."""
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return None, "JSON이 아님"
+    if not isinstance(data, dict):
+        return None, "JSON이 객체가 아님"
+    sentence, used, need_retry = data.get("sentence"), data.get("used_words"), data.get("need_retry")
+    if not isinstance(sentence, str) or not isinstance(used, list) or not isinstance(need_retry, bool):
+        return None, "필드 형식이 다름"
+    if need_retry:
+        return None, "need_retry가 true"
+    sentence = sentence.strip()
+    if not sentence:
+        return None, "문장이 비어 있음"
+    if "\n" in sentence or "\r" in sentence:
+        return None, "문장에 줄바꿈이 있음"
+    if len(sentence) > MAX_SENTENCE_CHARS:
+        return None, f"문장이 {MAX_SENTENCE_CHARS}자를 넘음"
+    if any(not isinstance(w, str) or w not in words for w in used):
+        return None, "입력에 없는 단어를 씀"
+    return sentence, ""
 
 
 async def make_sentence(words: list[str], is_question: bool) -> dict:
@@ -118,8 +153,8 @@ async def make_sentence(words: list[str], is_question: bool) -> dict:
     except Exception as exc:  # 키가 담길 수 있는 오류 내용은 남기지 않고 종류만 남긴다
         log.warning("LLM 호출 실패(%s)로 문장 틀로 대신한다", type(exc).__name__)
         return template_sentence(words, is_question)
-    text = text.strip()
-    if not _usable(text):
-        log.warning("LLM 응답이 문장 형식이 아니어서 문장 틀로 대신한다")
+    sentence, reason = _validate(text, words)
+    if sentence is None:
+        log.warning("LLM 응답을 쓰지 않고 문장 틀로 대신한다: %s", reason)  # 사유만 남기고 내용은 남기지 않는다
         return template_sentence(words, is_question)
-    return {"sentence": text, "source": "llm"}
+    return {"sentence": sentence, "source": "llm"}
