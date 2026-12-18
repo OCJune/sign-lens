@@ -32,7 +32,11 @@ const caption = createCaption({
     $("caption-final").textContent = done.text;
     $("caption-interim").textContent = interim.text;
   },
-  onStatus: (text) => ($("caption-status").textContent = text),
+  onStatus: (text) => {
+    $("caption-status").textContent = text;
+    // 마이크 거부나 오류로 인식이 멈췄다. 표시만 바꾸고 staffListening 값은 그대로 둔다.
+    $("listening").textContent = "직원 음성 인식: 멈춤";
+  },
 });
 const ON_DEVICE_TEXT = {
   available: "기기 내 음성 인식을 쓰고 있어요",
@@ -100,6 +104,7 @@ events.onmessage = (e) => {
     }
   } else if (msg.type === "sentence") {
     sentence = msg.sentence;
+    $("notice").textContent = ""; // 새 문장이 오면 앞의 "다시 표현해 주세요"를 지운다
     $("sentence").textContent = sentence;
     if (mode === "word") {
       $("confirm").hidden = false;
@@ -168,7 +173,9 @@ $("confirm").onclick = () => {
   u.lang = "ko-KR";
   if (koVoice) u.voice = koVoice;
   else if (hasVoices) $("notice").textContent = SPEECH_FAIL; // 한국어 음성이 없다. 그래도 시도한다
-  u.onend = () => finish(false);
+  let started = false; // 소리가 실제로 시작됐는가
+  u.onstart = () => { started = true; };
+  u.onend = () => finish(!started); // 시작 없이 끝났다면 소리가 나지 않은 것이다
   u.onerror = () => finish(true);
   timer = setTimeout(() => finish(false), 15000); // 음성 종료 신호가 오지 않아도 화면이 멈추지 않게 한다
   speechSynthesis.cancel(); // 이전 재생을 비운다
@@ -197,6 +204,8 @@ fetch("/api/config").then((r) => r.json()).then((cfg) => {
   const cap = new WebSocket(`${proto}//${location.host}/ws/capture`);
   const send = (extra) => {
     cap.send(JSON.stringify({ type: "word_start" }));
+    // 영상이 아닌 더미 바이트를 프레임 대신 보낸다. 프레임이 없으면 서버가 다시 입력을 요청한다.
+    for (let i = 0; i < 5; i++) cap.send(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
     cap.send(JSON.stringify({ type: "word_end", ...extra }));
   };
   $("mock-word").onclick = () => send({});

@@ -1,6 +1,9 @@
 // #4 자막 확인: 인식 중/확정 구분, 자동 재시작, 끄기, 기기 내 인식 확인, 오류 안내.
 // 실행: node eval/test_caption.js   (저장소 루트에서). 실제 마이크와 브라우저는 쓰지 않는다.
 const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
 const { createCaption } = require("../web/caption.js");
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -123,5 +126,34 @@ function setup(available) {
     assert(none.status.includes("지원하지 않아요"));
     console.log("통과: 오류 안내");
   }
-  console.log("6개 확인 완료");
+  // 7. 마이크 거부 오류 뒤 화면의 "직원 음성 인식" 문구가 멈춤으로 바뀐다 (web/app.js 연결)
+  {
+    const els = {};
+    const el = (id) => (els[id] ||= { id, hidden: false, disabled: false, textContent: "", dataset: {}, onclick: null });
+    const { Fake, instances } = fakeRecognition();
+    class FakeWS { constructor() { this.readyState = 1; } send() {} }
+    FakeWS.OPEN = 1;
+    const ctx = {
+      document: { getElementById: el },
+      location: { protocol: "https:", host: "test" },
+      WebSocket: FakeWS,
+      fetch: () => Promise.resolve({ json: () => Promise.resolve({ mock: false, mode: "word" }) }),
+      navigator: { userAgent: "test" },
+      console: { log() {} },
+      setTimeout,
+      clearTimeout,
+      window: { SpeechRecognition: Fake },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../web/caption.js"), "utf8"), ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), ctx);
+    await wait(30);
+    assert.strictEqual(el("listening").textContent, "직원 음성 인식: 켜짐");
+    assert.strictEqual(instances.length, 1, "단어 모드는 인식을 시작한다");
+    instances[0].onerror({ error: "not-allowed" });
+    assert.strictEqual(el("caption-status").textContent, "마이크를 허용해 주세요");
+    assert.strictEqual(el("listening").textContent, "직원 음성 인식: 멈춤");
+    console.log("통과: 마이크 거부 뒤 직원 음성 인식 문구가 멈춤");
+  }
+  console.log("7개 확인 완료");
 })().catch((e) => { console.error(e); process.exit(1); });
