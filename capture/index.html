@@ -10,16 +10,24 @@
   #status { font-size: 1.5rem; font-weight: bold; margin: 8px 4px; padding: 8px; border-radius: 8px; background: #eee; }
   #status[data-state="recording"] { background: #c62828; color: #fff; }
   #status[data-state="thinking"] { background: #f9a825; }
+  #rec { font-size: 1.2rem; font-weight: bold; margin: 8px 4px; padding: 6px 8px; border-radius: 8px; background: #eee; }
+  #rec[data-on="1"] { background: #c62828; color: #fff; }
   button { font-size: 1.5rem; padding: 12px 20px; margin: 4px; }
 </style>
 </head>
 <body>
+  <div id="rec" role="status" data-on="0">카메라 꺼짐</div>
   <video id="cam" autoplay playsinline muted></video>
   <canvas id="cv" hidden></canvas>
   <div id="status" role="status" data-state="idle">대기 중</div>
-  <div>
+  <div id="word-ui">
     <button id="start">단어 시작</button>
     <button id="end" disabled>단어 끝</button>
+  </div>
+  <div id="conv-ui" hidden>
+    <button id="conv-start">대화 시작</button>
+    <button id="conv-end" disabled>대화 끝</button>
+    <button id="sentence-end" disabled>문장 끝</button>
   </div>
   <div id="result"></div>
 <script src="capture.js"></script>

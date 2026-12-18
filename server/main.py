@@ -10,10 +10,12 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 from model.recognizer import mock_enabled, recognize  # noqa: E402
+from server.conversation import Conversation, input_mode  # noqa: E402
 from server.sentence import make_sentence  # noqa: E402
 
 app = FastAPI()
 tablets: set[WebSocket] = set()
+phones: set[WebSocket] = set()
 
 
 async def broadcast(message: dict) -> None:
@@ -24,6 +26,19 @@ async def broadcast(message: dict) -> None:
             tablets.discard(ws)
 
 
+async def broadcast_all(message: dict) -> None:
+    """대화 모드의 상태와 결과는 태블릿과 스마트폰 모두에 보낸다."""
+    await broadcast(message)
+    for ws in list(phones):
+        try:
+            await ws.send_json(message)
+        except Exception:
+            phones.discard(ws)
+
+
+conv = Conversation(broadcast_all)
+
+
 class SentenceRequest(BaseModel):
     words: list[str]
     is_question: bool
@@ -31,7 +46,7 @@ class SentenceRequest(BaseModel):
 
 @app.get("/api/config")
 def config() -> dict:
-    return {"mock": mock_enabled()}
+    return {"mock": mock_enabled(), "mode": input_mode()}
 
 
 @app.post("/api/sentence")
@@ -46,11 +61,44 @@ async def events(ws: WebSocket) -> None:
     """태블릿이 단어와 문장 이벤트를 받는 통로."""
     await ws.accept()
     tablets.add(ws)
+    conversation = input_mode() == "conversation"
     try:
+        if conversation:
+            await ws.send_json(conv.snapshot())
         while True:
-            await ws.receive_text()
+            text = await ws.receive_text()
+            if not conversation:
+                continue
+            try:
+                data = json.loads(text)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(data, dict):
+                await conv.signal(data)
     except WebSocketDisconnect:
         tablets.discard(ws)
+
+
+async def capture_conversation(ws: WebSocket) -> None:
+    """대화 모드: 프레임은 수만 세고 버린다. 상태에 따라 인식을 멈춘다."""
+    phones.add(ws)
+    try:
+        await ws.send_json(conv.snapshot())
+        while True:
+            message = await ws.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            if message.get("bytes") is not None:
+                conv.frame()
+                continue
+            try:
+                data = json.loads(message.get("text") or "")
+            except json.JSONDecodeError:
+                continue
+            if isinstance(data, dict):
+                await conv.signal(data)
+    finally:
+        phones.discard(ws)
 
 
 @app.websocket("/ws/capture")
@@ -60,6 +108,9 @@ async def capture(ws: WebSocket) -> None:
     프레임은 개수만 세고 바로 버린다. 저장하지 않는다.
     """
     await ws.accept()
+    if input_mode() == "conversation":
+        await capture_conversation(ws)
+        return
     frames = 0
     in_word = False  # word_start와 word_end 사이에만 true
     while True:

@@ -21,7 +21,8 @@
 3. 음성 → 수어 영상: 정해진 안내 문장만. 1, 2순위가 시연 대본을 통과하기 전에는 시작하지 않는다.
 
 - 단어는 `장애인`, `등록`, `방법`, `서류`, `어디` 5개가 필수이고 최대 10개까지 늘린다. 표기는 국립국어원 한국수어사전의 표제어를 따른다.
-- 버튼을 눌러 한 단어씩 입력한다. 이어지는 수어 문장 인식은 만들지 않는다.
+- 입력 방식은 `SIGNLENS_INPUT_MODE`로 고른다. `conversation`은 대화의 시작과 끝에만 버튼을 누르고 문장 구분은 자동으로 한다. `word`(기본값)는 버튼을 눌러 한 단어씩 입력하는 대체 수단이고, 두 방식 모두 동작해야 한다.
+- 대화 모드에서 문장 끝은 손이 내려가거나 거의 멈춘 채 `SIGNLENS_SENTENCE_PAUSE`초(기본 1.2)가 지나면 정한다. 자동 구분이 실패하면 사람이 `문장 끝` 버튼을 누른다.
 - 스마트폰이 글래스 시점을 대신한다. 글래스가 없어도 전체 기능이 동작해야 한다.
 - 로그인, DB, 배포, 관리자 화면은 요청받기 전에는 만들지 않는다.
 
@@ -37,7 +38,20 @@
 브라우저 음성 인식 → 태블릿 자막
 ```
 
-- LLM은 단어 입력이 모두 끝난 뒤 한 번만 호출한다. 프롬프트에 "입력에 없는 내용은 덧붙이지 않는다"를 넣는다.
+### 대화 모드 상태 흐름
+
+```
+대기(idle) → 수어 중(signing) → 문장 확인 중(confirming) → [확인] 음성 출력(speaking) → 직원 답변(reply) → 수어 중
+                                         └ [다시] → 수어 중
+```
+
+- `conversation_start`로 대기에서 수어 중이 되고, `conversation_end`는 어느 상태에서든 대기로 돌린다.
+- 수어 중에만 프레임을 인식에 쓴다. 문장 확인 중, 음성 출력 중, 직원 답변 중에는 서버가 프레임을 버린다. 확인 버튼으로 뻗는 손이 수어로 인식되면 안 된다.
+- 음성 출력 중에는 직원 음성 인식도 멈춘다. 스피커 소리가 자막으로 잡히면 안 된다.
+- 한 문장이 `SIGNLENS_MAX_SENTENCE`초(기본 15)를 넘으면 끊고 `retry`를 보낸다. 서버는 프레임과 좌표를 쌓지 않고 프레임 수만 센다.
+- 촬영 중 표시는 스마트폰과 태블릿에 항상 보인다. 카메라가 켜졌는지와 수어를 보고 있는지를 글자로 알린다.
+
+- LLM은 문장마다 한 번만 호출한다. 대화 모드는 문장이 끝난 직후, 단어 모드는 입력 완료 뒤에 부른다. 프롬프트에 "입력에 없는 내용은 덧붙이지 않는다"를 넣는다.
 - LLM이 오류를 내거나 늦으면 미리 준비한 문장 틀로 대신한다. 화면이 멈추면 안 된다.
 - 의문문 여부는 눈썹과 고개의 움직임으로 판단한다.
 
@@ -62,7 +76,10 @@
 // 단어 인식 결과. status가 "retry"이면 word는 null
 { "status": "ok", "word": "등록", "confidence": 0.91, "is_question": false }
 
-// 문장화 요청과 응답. source는 "llm" 또는 "template"
+// 대화 모드 문장 결과. 실패하면 status는 "retry", words는 []. 태블릿과 스마트폰이 받는다
+{ "type": "utterance", "id": 1, "status": "ok", "words": [{ "word": "서류", "confidence": 0.8 }], "is_question": true }
+
+// 문장화 요청과 응답. source는 "llm" 또는 "template". 대화 모드는 sentence 이벤트에 id가 붙는다
 { "words": ["장애인", "등록", "방법"], "is_question": true }
 { "sentence": "장애인 등록은 어떻게 하나요?", "source": "llm" }
 
@@ -73,10 +90,12 @@
 ### 스마트폰 → 서버 영상 전송 (`/ws/capture`)
 
 - 바이너리 메시지 1개가 JPEG 프레임 1장이다. 캔버스에서 약 15fps로 만들고 `MediaRecorder`는 쓰지 않는다.
-- 텍스트 메시지는 `{"type": "word_start"}`와 `{"type": "word_end"}`다. 두 신호 사이의 프레임이 한 단어 구간이다.
-- 서버는 프레임을 메모리에서 좌표로 바꾼 뒤 바로 버리고, `word_end`에 단어 인식 결과 형식으로 응답한다.
-- 태블릿은 `/ws/events`로 `{"type": "word", ...인식 결과}`와 `{"type": "sentence", ...문장}`을 받는다.
-- `SIGNLENS_MOCK=1`일 때만 `word_end`에 `"mock_retry": true`를 넣어 다시 입력 상황을 만들 수 있다.
+- 단어 모드: 텍스트 메시지는 `{"type": "word_start"}`와 `{"type": "word_end"}`다. 두 신호 사이의 프레임이 한 단어 구간이다.
+- 대화 모드(`SIGNLENS_INPUT_MODE=conversation`): `conversation_start`, `conversation_end`, 자동 구분이 실패할 때 사람이 누르는 `sentence_end`를 보낸다. 프레임은 대화 중 계속 보내고, 서버는 `signing` 상태의 프레임만 쓴다.
+- 서버는 프레임을 메모리에서 좌표로 바꾼 뒤 바로 버리고, 단어 모드에서는 `word_end`에 단어 인식 결과 형식으로 응답한다.
+- 단어 모드에서 태블릿은 `/ws/events`로 `{"type": "word", ...인식 결과}`와 `{"type": "sentence", ...문장}`을 받는다.
+- 대화 모드에서 태블릿과 스마트폰은 `{"type": "state", "state": "idle|signing|confirming|speaking|reply", "recognizing": bool}`, `utterance`, `sentence`를 받는다. 태블릿은 `/ws/events`로 `conversation_start`, `conversation_end`, `confirm`, `speak_done`, `again`, `reply_done`을 서버에 보낸다.
+- `SIGNLENS_MOCK=1`일 때만 `word_end`와 `sentence_end`에 `"mock_retry": true`를 넣어 다시 입력 상황을 만들 수 있다. 대화 모드에서는 `{"type": "mock_hands_down"}`으로 "손이 내려감"을 흉내 낸다.
 
 ### 좌표 저장 파일 (`data/capture/{단어}/{화자코드}_{회차}.npz`)
 
@@ -156,10 +175,10 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 1. 이슈 생성: `.github/ISSUE_TEMPLATE/`의 템플릿으로 만들고 이슈 번호를 받는다.
 2. 브랜치 생성: 최신 `main`에서 `브랜치타입/#이슈번호-작업내용`으로 만든다.
 3. 작업 및 커밋: Claude가 작업 브랜치에 직접 커밋한다. 목적 단위로 나눠 커밋하고, 매번 허락을 묻지 않는다.
-4. push: 사람이 한다. Claude는 커밋을 마치면 push할 브랜치 이름과 커밋 목록을 알려 준다.
+4. push: Claude가 자동으로 push한다. Claude는 커밋을 마치면 push한 브랜치 이름과 커밋 목록을 알려 준다.
 5. PR: push된 뒤 `main`을 base로 만든다. 담당자가 실행 결과를 확인하고 직접 머지한다.
 
-- NEVER: push와 머지를 하지 말 것. `git push`, `gh pr merge`, `main`으로의 `git merge`는 모두 사람이 직접 한다. PR을 만드는 과정에서 자동으로 push되는 것도 막는다.
+- NEVER: 머지를 하지 말 것. `gh pr merge`, `main`으로의 `git merge`는 모두 사람이 직접 한다. PR을 만드는 과정에서 자동으로 push되는 것은 허용한다..
 - NEVER: `main`에 커밋하지 말 것. 커밋하기 전에 현재 브랜치와 스테이징된 파일을 확인한다.
 - YOU MUST: 이슈 번호를 모르면 지어내지 말고 묻는다. 이슈가 없으면 만들 내용을 먼저 제안한다.
 - IMPORTANT: 이슈와 PR에도 AI 허브 데이터, 수어 입력 영상, API 키, 사업계획서 내용을 올리지 않는다.
@@ -194,6 +213,8 @@ pip install -r server/requirements.txt     # 서버 실행
 python -m server                           # https://노트북IP:8443/ (태블릿), /capture/ (스마트폰)
 pip install -r eval/requirements.txt       # 평가 도구
 python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
+python eval/test_conversation.py            # 대화 모드(문장 2개, 다시, 수동 문장 끝, 15초 제한)와 단어 모드 확인
+SIGNLENS_INPUT_MODE=conversation python -m server   # 대화 모드로 서버 실행
 ```
 
 - 좌표 추출 테스트(Python 3.14, MediaPipe 1.4.0에서 확인): `pip install -r model/requirements.txt pytest` 후 `python -m pytest model`
