@@ -1,4 +1,6 @@
+import asyncio
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -11,9 +13,16 @@ load_dotenv(ROOT / ".env")
 
 from model.recognizer import mock_enabled, recognize  # noqa: E402
 from server.conversation import Conversation, input_mode  # noqa: E402
-from server.sentence import make_sentence  # noqa: E402
+from server.sentence import make_sentence, prepare as prepare_llm  # noqa: E402
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await asyncio.to_thread(prepare_llm)  # 이벤트 루프를 막지 않고 LLM 클라이언트를 준비한다
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 tablets: set[WebSocket] = set()
 phones: set[WebSocket] = set()
 

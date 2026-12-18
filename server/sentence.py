@@ -66,6 +66,22 @@ def _get_client(api_key: str):
     return _client
 
 
+def prepare() -> None:
+    """서버 시작 때 Gemini 클라이언트를 미리 만든다. 키가 없으면 아무것도 하지 않는다.
+
+    첫 호출 때 import와 클라이언트 생성이 제한 시간(기본 2초)을 잡아먹지 않게 한다.
+    네트워크 요청은 보내지 않는다. 실패해도 서버는 정상으로 시작하고, 첫 호출 때 다시 시도한다.
+    """
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return
+    try:
+        _get_client(api_key)
+        from google.genai import types  # noqa: F401  호출 때 쓰는 모듈도 미리 불러온다
+    except Exception as exc:  # 키가 담길 수 있는 오류 내용은 남기지 않고 종류만 남긴다
+        log.warning("LLM 미리 준비 실패(%s). 첫 호출 때 다시 시도한다", type(exc).__name__)
+
+
 async def _call_llm(api_key: str, words: list[str], is_question: bool) -> str:
     from google.genai import types
 
