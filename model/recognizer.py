@@ -23,3 +23,28 @@ def recognize(frame_count: int, force_retry: bool = False) -> dict:
     word = _MOCK_WORDS[_next % len(_MOCK_WORDS)]
     _next += 1
     return {"status": "ok", "word": word, "confidence": 0.91, "is_question": True}
+
+
+_MOCK_SENTENCES = [["장애인", "등록", "방법"], ["서류", "어디"]]
+_next_sentence = 0
+
+
+def recognize_utterance(frame_count: int) -> dict:
+    """한 문장 구간의 인식 결과를 돌려준다. 대화 모드(SIGNLENS_INPUT_MODE=conversation)용.
+
+    형식: {"status", "words": [{"word", "confidence"}], "is_question"} (CLAUDE.md 참고)
+    실패하면 status는 "retry", words는 []. 임시 구현은 프레임이 없으면 retry,
+    있으면 시연 대본의 문장을 차례로 돌려준다.
+    """
+    global _next_sentence
+    if not mock_enabled():
+        raise NotImplementedError("실제 문장 인식은 아직 없다. SIGNLENS_MOCK=1로 실행한다.")
+    if frame_count <= 0:
+        return {"status": "retry", "words": [], "is_question": False}
+    words = _MOCK_SENTENCES[_next_sentence % len(_MOCK_SENTENCES)]
+    _next_sentence += 1
+    return {
+        "status": "ok",
+        "words": [{"word": w, "confidence": 0.8} for w in words],
+        "is_question": True,
+    }
