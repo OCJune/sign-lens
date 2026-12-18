@@ -66,12 +66,12 @@ async function prepared(mode, voices) {
   await t.ready();
   if (mode === "conversation") {
     t.push({ type: "state", state: "signing", recognizing: true });
-    t.push({ type: "utterance", id: 1, status: "ok", words: [{ word: "서류", confidence: 0.8 }], is_question: true });
-    t.push({ type: "sentence", id: 1, sentence: "서류는 어디에서 받나요?", source: "template" });
+    t.push({ type: "utterance", id: 1, status: "ok", words: [{ word: "엘리베이터", confidence: 0.8 }], is_question: true });
+    t.push({ type: "sentence", id: 1, sentence: "엘리베이터는 어디에 있나요?", source: "template" });
     t.push({ type: "state", state: "confirming", recognizing: false });
   } else {
-    t.push({ type: "word", status: "ok", word: "서류", confidence: 0.9, is_question: true });
-    t.push({ type: "sentence", sentence: "서류는 어디에서 받나요?", source: "template" });
+    t.push({ type: "word", status: "ok", word: "엘리베이터", confidence: 0.9, is_question: true });
+    t.push({ type: "sentence", sentence: "엘리베이터는 어디에 있나요?", source: "template" });
   }
   return t;
 }
@@ -81,20 +81,20 @@ async function prepared(mode, voices) {
   {
     const t = load("word");
     await t.ready();
-    t.push({ type: "word", status: "ok", word: "서류", confidence: 0.9, is_question: true });
+    t.push({ type: "word", status: "ok", word: "엘리베이터", confidence: 0.9, is_question: true });
     t.push({ type: "word", status: "ok", word: "어디", confidence: 0.9, is_question: true });
-    t.push({ type: "sentence", sentence: "서류는 어디에서 받나요?", source: "llm" });
+    t.push({ type: "sentence", sentence: "엘리베이터는 어디에 있나요?", source: "llm" });
     assert.deepStrictEqual(t.spoken, [], "문장이 와도 확인 전에는 음성이 나오면 안 된다");
     assert.strictEqual(t.el("confirm").hidden, false);
     assert.strictEqual(t.el("again").hidden, false);
     t.el("confirm").onclick();
-    assert.deepStrictEqual(t.spoken, ["서류는 어디에서 받나요?"]);
+    assert.deepStrictEqual(t.spoken, ["엘리베이터는 어디에 있나요?"]);
     console.log("통과: 단어 모드 - 확인을 누른 뒤에만 음성");
 
     // 낮은 확률(retry)은 단어를 더하지 않고 안내를 띄운다
     t.push({ type: "word", status: "retry", word: null, confidence: 0.4, is_question: false });
     assert.strictEqual(t.el("notice").textContent, "다시 표현해 주세요");
-    assert.strictEqual(t.el("words").textContent, "서류 + 어디");
+    assert.strictEqual(t.el("words").textContent, "엘리베이터 + 어디");
     console.log("통과: 낮은 확률은 추측하지 않고 안내");
 
     // 다시 버튼: 입력을 지우고 확인 버튼을 숨긴다
@@ -118,13 +118,13 @@ async function prepared(mode, voices) {
     const t = load("conversation");
     await t.ready();
     t.push({ type: "state", state: "signing", recognizing: true });
-    t.push({ type: "utterance", id: 1, status: "ok", words: [{ word: "서류", confidence: 0.8 }], is_question: true });
-    t.push({ type: "sentence", id: 1, sentence: "서류는 어디에서 받나요?", source: "template" });
+    t.push({ type: "utterance", id: 1, status: "ok", words: [{ word: "엘리베이터", confidence: 0.8 }], is_question: true });
+    t.push({ type: "sentence", id: 1, sentence: "엘리베이터는 어디에 있나요?", source: "template" });
     t.push({ type: "state", state: "confirming", recognizing: false });
     assert.deepStrictEqual(t.spoken, [], "확인 중에도 확인 전에는 음성이 없다");
     assert.strictEqual(t.el("confirm").hidden, false);
     t.el("confirm").onclick();
-    assert.deepStrictEqual(t.spoken, ["서류는 어디에서 받나요?"]);
+    assert.deepStrictEqual(t.spoken, ["엘리베이터는 어디에 있나요?"]);
     assert(t.sent.some((m) => m.type === "confirm"));
     console.log("통과: 대화 모드 - 확인 뒤에만 음성, confirm 신호");
 
@@ -143,7 +143,7 @@ async function prepared(mode, voices) {
     t.el("confirm").onclick();
     assert.strictEqual(t.el("confirm").disabled, true, "재생 중에는 버튼을 막는다");
     t.el("confirm").onclick();
-    assert.deepStrictEqual(t.spoken, ["서류는 어디에서 받나요?"]);
+    assert.deepStrictEqual(t.spoken, ["엘리베이터는 어디에 있나요?"]);
     assert.strictEqual(t.cancels(), 1);
     if (mode === "conversation") assert.strictEqual(t.count("confirm"), 1, "confirm 신호도 한 번만 나간다");
     console.log(`통과: ${mode === "word" ? "단어" : "대화"} 모드 - 연속으로 눌러도 한 번만 재생`);

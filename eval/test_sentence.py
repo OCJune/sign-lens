@@ -38,7 +38,7 @@ def use_llm(behavior):
     sen._call_llm = fake
 
 
-def llm_json(sentence="장애인 등록은 어떻게 하나요?", used=("장애인", "등록", "방법"), need_retry=False):
+def llm_json(sentence="교통카드 충전 방법을 알고 싶어요.", used=("교통카드", "충전", "방법"), need_retry=False):
     return json.dumps({"sentence": sentence, "used_words": list(used), "need_retry": need_retry}, ensure_ascii=False)
 
 
@@ -48,22 +48,22 @@ def run(words, is_question=True):
 
 def test_no_key_uses_template():
     os.environ.pop("GEMINI_API_KEY", None)
-    assert run(["장애인", "등록", "방법"]) == {
-        "sentence": "장애인 등록은 어떻게 하나요?",
+    assert run(["교통카드", "충전", "방법"]) == {
+        "sentence": "교통카드 충전 방법을 알고 싶어요.",
         "source": "template",
     }
 
 
 def test_llm_success_called_once():
     async def ok(words, q):
-        return llm_json("  장애인 등록은 어떻게 하나요?  ")
+        return llm_json("  교통카드 충전 방법을 알고 싶어요.  ")
 
     use_llm(ok)
-    assert run(["장애인", "등록", "방법"]) == {
-        "sentence": "장애인 등록은 어떻게 하나요?",
+    assert run(["교통카드", "충전", "방법"]) == {
+        "sentence": "교통카드 충전 방법을 알고 싶어요.",
         "source": "llm",
     }
-    assert calls == [(["장애인", "등록", "방법"], True)], calls
+    assert calls == [(["교통카드", "충전", "방법"], True)], calls
 
 
 def test_error_falls_back():
@@ -71,7 +71,7 @@ def test_error_falls_back():
         raise RuntimeError(f"요청 실패 key={FAKE_KEY}")
 
     use_llm(boom)
-    assert run(["서류", "어디"]) == {"sentence": "서류는 어디에서 받나요?", "source": "template"}
+    assert run(["엘리베이터", "어디"]) == {"sentence": "엘리베이터는 어디에 있나요?", "source": "template"}
 
 
 def test_timeout_falls_back():
@@ -82,7 +82,7 @@ def test_timeout_falls_back():
     use_llm(slow)
     os.environ["LLM_TIMEOUT_SEC"] = "0.1"
     try:
-        assert run(["서류", "어디"])["source"] == "template"
+        assert run(["엘리베이터", "어디"])["source"] == "template"
     finally:
         os.environ.pop("LLM_TIMEOUT_SEC")
 
@@ -90,14 +90,14 @@ def test_timeout_falls_back():
 def test_unusable_output_falls_back():
     cases = {
         "빈 응답": "",
-        "JSON 아님": "장애인 등록은 어떻게 하나요?",
+        "JSON 아님": "교통카드 충전 방법을 알고 싶어요.",
         "객체 아님": "[1, 2]",
         "필드 없음": json.dumps({"sentence": "문장"}),
         "문장 비어 있음": llm_json(""),
         "줄바꿈": llm_json("첫 줄\n둘째 줄"),
         "100자 초과": llm_json("가" * 101),
-        "입력에 없는 단어": llm_json(used=("장애인", "등록", "복지카드")),
-        "단어를 빠뜨림": llm_json("장애인 등록이에요.", used=("장애인", "등록")),
+        "입력에 없는 단어": llm_json(used=("교통카드", "충전", "복지카드")),
+        "단어를 빠뜨림": llm_json("교통카드 충전이에요.", used=("교통카드", "충전")),
         "used_words 비어 있음": llm_json(used=()),
     }
     for name, bad in cases.items():
@@ -106,8 +106,8 @@ def test_unusable_output_falls_back():
             return bad
 
         use_llm(odd)
-        assert run(["장애인", "등록", "방법"]) == {
-            "sentence": "장애인 등록은 어떻게 하나요?",
+        assert run(["교통카드", "충전", "방법"]) == {
+            "sentence": "교통카드 충전 방법을 알고 싶어요.",
             "source": "template",
         }, name
 
@@ -128,7 +128,7 @@ def test_reject_reason_logged_without_content():
     sen.log.addHandler(handler)
     try:
         use_llm(bad)
-        run(["서류", "어디"])
+        run(["엘리베이터", "어디"])
     finally:
         sen.log.removeHandler(handler)
     text = " ".join(r.getMessage() for r in records)
@@ -137,16 +137,16 @@ def test_reject_reason_logged_without_content():
 
 def test_all_input_words_must_be_in_used_words():
     async def ok(words, q):
-        return llm_json("서류는 어디에 있나요?", used=("어디", "서류"))  # 순서는 상관없다
+        return llm_json("엘리베이터는 어디에 있나요?", used=("어디", "엘리베이터"))  # 순서는 상관없다
 
     use_llm(ok)
-    assert run(["서류", "어디"]) == {"sentence": "서류는 어디에 있나요?", "source": "llm"}
+    assert run(["엘리베이터", "어디"]) == {"sentence": "엘리베이터는 어디에 있나요?", "source": "llm"}
 
     async def omit(words, q):
-        return llm_json("서류는 어디에 있나요?", used=("서류",))
+        return llm_json("엘리베이터는 어디에 있나요?", used=("엘리베이터",))
 
     use_llm(omit)
-    assert run(["서류", "어디"]) == {"sentence": "서류는 어디에서 받나요?", "source": "template"}
+    assert run(["엘리베이터", "어디"]) == {"sentence": "엘리베이터는 어디에 있나요?", "source": "template"}
 
 
 def test_need_retry_is_not_replaced_by_template():
@@ -154,8 +154,8 @@ def test_need_retry_is_not_replaced_by_template():
         return llm_json("", used=(), need_retry=True)
 
     use_llm(retry)
-    assert run(["어디", "방법", "장애인"], False) == {"sentence": "", "source": "llm", "retry": True}
-    assert run(["서류", "어디"]) == {"sentence": "", "source": "llm", "retry": True}  # 문장 틀이 있어도 쓰지 않는다
+    assert run(["어디", "방법", "교통카드"], False) == {"sentence": "", "source": "llm", "retry": True}
+    assert run(["엘리베이터", "어디"]) == {"sentence": "", "source": "llm", "retry": True}  # 문장 틀이 있어도 쓰지 않는다
 
 
 def test_api_need_retry_uses_word_retry_format():
@@ -165,7 +165,7 @@ def test_api_need_retry_uses_word_retry_format():
     use_llm(retry)
     with TestClient(srv.app) as client:
         with client.websocket_connect("/ws/events") as ev:
-            res = client.post("/api/sentence", json={"words": ["어디", "방법", "장애인"], "is_question": False})
+            res = client.post("/api/sentence", json={"words": ["어디", "방법", "교통카드"], "is_question": False})
             assert res.status_code == 200
             assert res.json() == srv.RETRY_WORD, res.json()
             seen = []
@@ -182,15 +182,15 @@ def test_merge_words_keeps_max_confidence():
     from server.conversation import merge_words
 
     got = merge_words([
-        {"word": "서류", "confidence": 0.8},
-        {"word": "서류", "confidence": 0.9},
+        {"word": "엘리베이터", "confidence": 0.8},
+        {"word": "엘리베이터", "confidence": 0.9},
         {"word": "어디", "confidence": 0.7},
-        {"word": "서류", "confidence": 0.75},
+        {"word": "엘리베이터", "confidence": 0.75},
     ])
     assert got == [
-        {"word": "서류", "confidence": 0.9},
+        {"word": "엘리베이터", "confidence": 0.9},
         {"word": "어디", "confidence": 0.7},
-        {"word": "서류", "confidence": 0.75},
+        {"word": "엘리베이터", "confidence": 0.75},
     ], got
 
 
@@ -200,25 +200,25 @@ def test_prompt_has_new_rules():
 
 
 def test_merge_repeats():
-    assert sen.merge_repeats(["서류", "서류", "어디"]) == ["서류", "어디"]
-    assert sen.merge_repeats(["서류", "어디", "서류"]) == ["서류", "어디", "서류"]  # 떨어진 중복은 유지
-    assert sen.merge_repeats(["등록", "등록", "등록"]) == ["등록"]
+    assert sen.merge_repeats(["엘리베이터", "엘리베이터", "어디"]) == ["엘리베이터", "어디"]
+    assert sen.merge_repeats(["엘리베이터", "어디", "엘리베이터"]) == ["엘리베이터", "어디", "엘리베이터"]  # 떨어진 중복은 유지
+    assert sen.merge_repeats(["충전", "충전", "충전"]) == ["충전"]
     assert sen.merge_repeats([]) == []
 
 
 def test_merge_applies_to_llm_and_template():
     async def echo(words, q):
-        return llm_json("서류는 어디에 있나요?", used=("서류", "어디"))
+        return llm_json("엘리베이터는 어디에 있나요?", used=("엘리베이터", "어디"))
 
     use_llm(echo)
-    run(["서류", "서류", "어디"])
-    assert calls == [(["서류", "어디"], True)], calls  # LLM에는 합친 단어를 보낸다
+    run(["엘리베이터", "엘리베이터", "어디"])
+    assert calls == [(["엘리베이터", "어디"], True)], calls  # LLM에는 합친 단어를 보낸다
     os.environ["GEMINI_API_KEY"] = ""
-    assert run(["서류", "서류", "어디"]) == {"sentence": "서류는 어디에서 받나요?", "source": "template"}
+    assert run(["엘리베이터", "엘리베이터", "어디"]) == {"sentence": "엘리베이터는 어디에 있나요?", "source": "template"}
     async def odd(words, q):
         return "JSON 아님"
     use_llm(odd)
-    assert run(["어디", "서류", "어디"])["sentence"] == "어디 서류 어디?"  # 떨어진 같은 단어는 그대로
+    assert run(["어디", "엘리베이터", "어디"])["sentence"] == "어디 엘리베이터 어디?"  # 떨어진 같은 단어는 그대로
 
 
 def test_prepare_builds_client_without_network():
@@ -332,7 +332,7 @@ def test_key_not_in_logs():
     sen.log.addHandler(handler)
     try:
         use_llm(boom)
-        run(["서류", "어디"])
+        run(["엘리베이터", "어디"])
     finally:
         sen.log.removeHandler(handler)
     assert records, "경고 로그가 남아야 한다"
@@ -342,9 +342,9 @@ def test_key_not_in_logs():
 def test_api_format_and_empty_words():
     os.environ.pop("GEMINI_API_KEY", None)
     with TestClient(srv.app) as client:
-        res = client.post("/api/sentence", json={"words": ["서류", "어디"], "is_question": True})
+        res = client.post("/api/sentence", json={"words": ["엘리베이터", "어디"], "is_question": True})
         assert res.status_code == 200
-        assert res.json() == {"sentence": "서류는 어디에서 받나요?", "source": "template"}
+        assert res.json() == {"sentence": "엘리베이터는 어디에 있나요?", "source": "template"}
         empty = client.post("/api/sentence", json={"words": [], "is_question": False})
         assert empty.status_code == 400
 

@@ -2,7 +2,7 @@
 
 기준 동작(templates.npz)은 model/build_templates.py가 data/capture의 촬영 좌표로 만든다.
 결과 형식은 앱의 단어 인식 결과와 같다.
-  {"status": "ok", "word": "등록", "confidence": 0.91, "is_question": False}
+  {"status": "ok", "word": "충전", "confidence": 0.91, "is_question": False}
   {"status": "retry", "word": None, "confidence": 0.2, "is_question": False}
 is_question은 눈썹과 고개 판단이 아직 없어 항상 False다.
 """

@@ -56,7 +56,7 @@ def send(ws, **msg):
 
 
 def start(ws, **over):
-    msg = {"type": "record_start", "word": "등록", "speaker": "s01", "is_question": True, "mirrored": True}
+    msg = {"type": "record_start", "word": "충전", "speaker": "s01", "is_question": True, "mirrored": True}
     msg.update(over)
     send(ws, **msg)
 
@@ -73,7 +73,7 @@ def test_record_saves_npz_only(client, tmp_path):
             if m["type"] == "saved":
                 break
             progress.append(m)
-    assert m["file"] == "등록/s01_01.npz" and m["frames"] == 10 and m["hand_frames"] == 10
+    assert m["file"] == "충전/s01_01.npz" and m["frames"] == 10 and m["hand_frames"] == 10
     assert [p["frames"] for p in progress] == [5, 10] and all(p["hands"] for p in progress)
     files = [p for p in tmp_path.rglob("*") if p.is_file()]
     assert [p.suffix for p in files] == [".npz"]
@@ -91,7 +91,7 @@ def test_second_take_gets_next_round(client, tmp_path):
             ws.send_bytes(jpeg())
             send(ws, type="record_stop")
             names.append(ws.receive_json()["file"])
-    assert names == ["등록/s01_01.npz", "등록/s01_02.npz"]
+    assert names == ["충전/s01_01.npz", "충전/s01_02.npz"]
 
 
 def test_bad_word_and_speaker_are_rejected_without_saving(client, tmp_path):
