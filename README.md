@@ -41,6 +41,7 @@ python -m server
 - 태블릿: `https://노트북IP:8443/`, 스마트폰 촬영: `https://노트북IP:8443/capture/`
 - 모델 없이도 `SIGNLENS_MOCK=1`(기본값)로 단어 → 문장 → 확인 → 음성 흐름이 동작합니다.
 - `SIGNLENS_INPUT_MODE=conversation`으로 실행하면 대화 모드가 켜집니다. `.env.example`의 `SIGNLENS_SENTENCE_PAUSE`(문장 끝 판단 시간)와 `SIGNLENS_MAX_SENTENCE`(한 문장 최대 길이)로 조절합니다.
+- 학습 모델 쓰기: `pip install -r model/requirements.txt` 후 `model/train_sign_model.ipynb`가 만든 `signlens_model.zip`을 `models/sign_model/`에 넣고, `.env`에 `SIGNLENS_MOCK=0`과 `SIGNLENS_RECOGNIZER=model`(또는 `agree`)을 적은 뒤 서버를 다시 켭니다. 시작할 때 실제로 쓰는 인식 방식이 한 줄로 나옵니다. 모델과 `data/`는 커밋하지 않습니다.
 - 흐름 확인: `pip install -r eval/requirements.txt` 후 `python eval/smoke.py`
 
 **테스트 명령** (저장소 루트에서)
