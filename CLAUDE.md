@@ -5,7 +5,7 @@
 ## 반드시 지켜야 할 규칙
 
 - NEVER: AI 허브 데이터(원본, 일부, 변환본)를 외부로 보내지 말 것. Claude도 외부 LLM이므로 `data/` 안의 파일을 Read, cat, head, grep으로 열지 않는다. 확인이 필요하면 키 이름, 배열 크기, 개수만 출력하는 스크립트를 만들어 실행한다.
-- NEVER: AI 허브 데이터로 하는 학습을 승인받지 않은 곳에서 돌리지 말 것. 승인받은 팀원의 노트북 PC, 또는 승인받은 팀원이 본인 계정으로 실행하는 Google Colab(`model/train_word_recognizer.ipynb`)에서만 한다. Colab 사용은 팀 합의(2026-12-18)로 허용했고, 이 경우 데이터는 그 팀원 본인의 Google Drive에만 두며 공유하거나 GitHub에 올리지 않는다.
+- NEVER: AI 허브 데이터로 하는 학습은 승인받은 팀원의 노트북에서만 한다. Colab 같은 해외 클라우드에 올리거나 거기서 학습하지 않는다.
 - NEVER: 수어 입력 영상이나 프레임을 파일로 저장하지 말 것. 디버깅용 `cv2.imwrite`, `VideoWriter`, `MediaRecorder`도 금지한다. 메모리에서 좌표를 뽑은 뒤 바로 버린다.
 - NEVER: `data/`, `models/`, `.env`, 기획 문서(hwp, hwpx, pdf, docx), 대화 기록을 커밋하지 말 것. 저장소가 공개되어 있으므로 커밋한 내용은 누구나 볼 수 있다고 보고, 계획서 원문을 옮겨 적지 않는다.
 - NEVER: 상위 폴더의 사업계획서 원본과 카카오톡 기록을 열지 말 것. 필요한 내용은 이 파일에 있다.
@@ -30,9 +30,10 @@
 
 ```
 농인 → 직원
-스마트폰 카메라 → 노트북 서버: 좌표 추출 → 단어 인식 (단어마다 반복)
-  → 입력 완료 → LLM 문장화 1회 → 태블릿: 단어와 문장 표시
-  → [확인] 음성 출력 / [다시] 재입력
+스마트폰 카메라 → 노트북 서버: 프레임을 좌표로 바꾸기 → 단어 인식
+  단어 모드: 단어마다 시작·끝 버튼 → 입력 완료 → LLM 문장화 1회
+  대화 모드: 대화 시작 → 손 멈춤으로 단어와 문장 구분 → 문장마다 LLM 문장화 1회 → 대화 끝까지 반복
+  → 태블릿: 단어와 문장 표시 → [확인] 음성 출력 / [다시] 재입력
 
 직원 → 농인
 브라우저 음성 인식 → 태블릿 자막
@@ -54,7 +55,7 @@
 - LLM은 문장마다 한 번만 호출한다. 대화 모드는 문장이 끝난 직후, 단어 모드는 입력 완료 뒤에 부른다. 프롬프트에 "입력에 없는 내용은 덧붙이지 않는다"를 넣는다.
 - LLM이 오류를 내거나 늦으면 미리 준비한 문장 틀로 대신한다. 화면이 멈추면 안 된다.
 - LLM은 Google Gemini API다. 키는 `GEMINI_API_KEY`, 모델 이름은 `LLM_MODEL`(기본 `gemini-3.1-flash-lite`), 응답을 기다리는 시간은 `LLM_TIMEOUT_SEC`(기본 2초)로 서버 환경변수에서만 읽는다. Gemini API는 10초 미만의 요청 기한을 거부하므로 HTTP 기한은 최소 10초로 두고, 2초 제한은 서버의 대기 시간 제한으로 지킨다. 키가 없으면 문장 틀만 쓴다. LLM은 `{sentence, used_words, need_retry}` JSON으로 답하게 하고, JSON이 아니거나 입력에 없는 단어를 썼거나 `need_retry`가 true이면 문장 틀로 대신한다. 서버는 시작할 때 클라이언트를 미리 만들어 첫 호출 지연을 줄인다.
-- 의문문 여부는 눈썹과 고개의 움직임으로 판단한다.
+- 의문문 여부는 눈썹과 고개의 움직임으로 판단하는 것이 목표다. 아직 없어서 실제 인식(`SIGNLENS_MOCK=0`) 결과의 `is_question`은 항상 `false`다.
 
 ## 폴더와 담당
 
@@ -136,12 +137,13 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 
 - MediaPipe 몸 번호는 코 0, 왼쪽 어깨 11, 오른쪽 어깨 12다. AI 허브의 번호는 OpenPose와 같은 것으로 보이지만 확정되지 않았으니, 대응표를 쓰기 전에 검증한다.
 - 왼손과 오른손이 두 데이터에서 같은 쪽을 가리키는지, 전면 카메라의 좌우 반전이 섞이지 않았는지 확인한다.
+- 시연 대본의 단어 순서로 인식 결과를 맞추지 않는다. 입력 좌표에서 나온 결과만 내보낸다.
+- 촬영은 좌우 반전을 끄고 한다. 시연 화면(`/capture/`)이 반전 없이 보내기 때문이다.
 - 손이 검출되지 않은 프레임은 0으로 채우고 끝내지 말고, 검출 여부를 따로 표시한다.
 - 인식은 단어별 기준 동작과의 거리(DTW) 비교다(`model/similarity.py`). 소형 Transformer 학습(`model/train_word_recognizer.ipynb`)은 보류했고, 두 방식은 같은 추론 함수(`model/word_recognizer.py`) 뒤에 둔다. 전처리는 `model/preprocess.py` 하나를 학습, 기준 동작 생성, 추론이 같이 쓴다.
 - 기준 동작은 `python -m model.build_templates --exclude-speaker s04`로 `data/capture`의 좌표에서 만든다(`models/templates/`, 커밋 금지). 평가용 화자(s04)는 기준 동작과 임계값 결정에 쓰지 않는다. 거리 임계값은 남은 화자를 한 명씩 빼고 맞혀 본 정답 거리 중 가장 먼 값의 1.2배로 정하고, 단어당 기준 동작은 `--max-templates`(기본 6)개로 제한한다. 기준 동작의 앞뒤 대기 프레임은 남기지 않는다(`trim_margin` 0).
 - 실제 인식(`SIGNLENS_MOCK=0`)의 흐름: 프레임을 별도 스레드에서 좌표로 바꾼다(`server/extract.py`). 변환이 밀리면 오래된 프레임을 건너뛴다(`SIGNLENS_MAX_PENDING_FRAMES`, 기본 4). 단어 모드는 `word_start`~`word_end` 좌표를 인식한다.
 - 대화 모드는 좌표로 손이 내려가거나 어깨너비 대비 `SIGNLENS_REST_SPEED`(기본 0.3/초) 아래로 멈춘 것을 판단한다. `SIGNLENS_SEGMENT=pause`(기본)는 `SIGNLENS_WORD_PAUSE`(기본 0.4초) 이상 쉬면 단어 경계, `SIGNLENS_SENTENCE_PAUSE` 이상이면 문장 끝이다. `window`는 멈춤 없는 동작을 겹치는 창으로 훑고, 기준 동작과 멀면 버린 뒤 같은 단어를 합친다. 이 기본값들은 측정으로 정한 값이 아니다.
-- 의문문 판단은 아직 없어 실제 인식 결과의 `is_question`은 항상 `false`다.
 
 ### 데이터
 
@@ -162,10 +164,13 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 | 항목        | 기준            | 측정 방법                        |
 | ----------- | --------------- | -------------------------------- |
 | 단어 정확도 | 80% 이상        | 평가용 팀원이 단어마다 5회       |
-| 응답 시간   | 3초 이내        | 단어 입력 완료부터 문장 표시까지 |
+| 응답 시간   | 3초 이내        | 단어 모드는 단어 입력 완료부터, 대화 모드는 마지막 동작이 끝난 때부터 문장 표시까지(멈춤 판단 포함) |
 | 인식 단어   | 5개 이상        | 시연에 쓸 수 있는 단어 수        |
 | 시연 성공   | 5회 중 4회 이상 | 아래 대본 전체를 연속 실행       |
 | 영상 저장   | 0건             | 기기와 서버의 저장 폴더 확인     |
+| 문장 구분 성공률 | 목표치 없음 | 평가용 화자의 대본 문장에서 단어 경계와 문장 끝이 맞은 비율(측정 항목) |
+| WER         | 목표치 없음     | 대본 두 문장의 단어 오류율(측정 항목) |
+| 문장 전체 일치율 | 목표치 없음 | 대본 문장 전체가 맞은 비율(측정 항목) |
 
 ### 시연 대본
 
@@ -175,7 +180,7 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 
 ## 작업 방식
 
-- 2026-12-19 03:00 이후에는 새 기능을 추가하지 않는다. 오류 수정, 측정, 시연 안정화만 한다.
+- 2026-12-19 06:00 이후에는 새 기능을 추가하지 않는다. 오류 수정, 측정, 시연 안정화만 한다.
 - 작업을 마치면 실행한 명령과 결과를 보여 준다. 실행하지 못한 부분은 못 했다고 밝힌다. 담당자가 결과를 확인한 뒤에 통합한다.
 - 측정하지 않은 성능 수치를 코드, 문서, 발표 자료에 쓰지 않는다. 수치에는 측정 인원, 단어 수, 촬영 조건을 함께 적는다.
 - 라이브러리나 모델을 추가하면 `docs/licenses.md`에 이름과 라이선스를 적는다.
@@ -192,7 +197,7 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 4. push: Claude가 자동으로 push한다. Claude는 커밋을 마치면 push한 브랜치 이름과 커밋 목록을 알려 준다.
 5. PR: push된 뒤 `main`을 base로 만든다. 담당자가 실행 결과를 확인하고 직접 머지한다.
 
-- NEVER: 머지를 하지 말 것. `gh pr merge`, `main`으로의 `git merge`는 모두 사람이 직접 한다. PR을 만드는 과정에서 자동으로 push되는 것은 허용한다..
+- NEVER: 머지를 하지 말 것. `gh pr merge`, `main`으로의 `git merge`는 모두 사람이 직접 한다. PR을 만드는 과정에서 자동으로 push되는 것은 허용한다.
 - NEVER: `main`에 커밋하지 말 것. 커밋하기 전에 현재 브랜치와 스테이징된 파일을 확인한다.
 - YOU MUST: 이슈 번호를 모르면 지어내지 말고 묻는다. 이슈가 없으면 만들 내용을 먼저 제안한다.
 - IMPORTANT: 이슈와 PR에도 AI 허브 데이터, 수어 입력 영상, API 키, 사업계획서 내용을 올리지 않는다.
@@ -233,7 +238,6 @@ python eval/test_real_word.py              # SIGNLENS_MOCK=0 단어 모드(합�
 python eval/test_real_conversation.py      # SIGNLENS_MOCK=0 대화 모드(짧은 멈춤, window 방식)
 python -m model.build_templates --exclude-speaker s04   # data/capture에서 기준 동작 생성(models/templates/)
 python eval/evaluate_real.py --speaker s04              # 평가용 화자 정확도, WER, 응답 시간(촬영 좌표 필요)
-SIGNLENS_INPUT_MODE=conversation python -m server   # 대화 모드로 서버 실행
 python eval/test_confidence.py             # 낮은 인식 확률이 retry로 바뀌는지 확인
 node eval/test_confirm.js                  # 확인 버튼 전 음성 없음, 다시 버튼, 다시 표현해 주세요 확인
 node eval/test_caption.js                  # 직원 음성 자막 로직 확인(가짜 인식기 사용, 실제 마이크는 쓰지 않음)
@@ -242,6 +246,7 @@ node eval/test_caption.js                  # 직원 음성 자막 로직 확인(
 - 좌표 추출 테스트(Python 3.14, MediaPipe 1.4.0에서 확인): `pip install -r model/requirements.txt pytest` 후 `python -m pytest model`
 - 좌표 전용 촬영 테스트: `pip install -r model/requirements.txt pytest httpx` 후 `python -m pytest model server`. 실제 촬영은 `python -m server`를 띄우고 스마트폰에서 `/capture/record.html`을 연다(`models/`에 모델 3개가 있어야 한다). 저장한 파일은 `data/capture/`에 생기며 커밋하지 않는다.
 - 사전학습 모델 3개(`hand_landmarker.task`, `pose_landmarker_lite.task`, `face_landmarker.task`)는 `models/`에 직접 내려받는다(커밋 금지). 없으면 실제 모델 테스트 1개만 건너뛴다.
+- 대화 모드는 `.env`에 `SIGNLENS_INPUT_MODE=conversation`을 쓰고 `python -m server`로 실행한다. PowerShell에서는 `변수=값 명령` 형식이 되지 않는다.
 - 인증서가 없으면 HTTP로 뜬다. 스마트폰 카메라를 쓰려면 README의 HTTPS 절을 따른다.
 - AI 허브 학습 명령은 아직 없다. 실제 인식을 켜려면 `pip install -r model/requirements.txt`, `models/`의 모델 3개, `models/templates/`의 기준 동작이 필요하고 `.env`에 `SIGNLENS_MOCK=0`을 넣는다.
 
