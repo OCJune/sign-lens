@@ -7,7 +7,7 @@
 - NEVER: AI 허브 데이터(원본, 일부, 변환본)를 외부로 보내지 말 것. Claude도 외부 LLM이므로 `data/` 안의 파일을 Read, cat, head, grep으로 열지 않는다. 확인이 필요하면 키 이름, 배열 크기, 개수만 출력하는 스크립트를 만들어 실행한다.
 - NEVER: AI 허브 데이터로 하는 학습은 승인받은 팀원의 노트북에서만 한다. Colab 같은 해외 클라우드에 올리거나 거기서 학습하지 않는다.
 - NEVER: 수어 입력 영상이나 프레임을 파일로 저장하지 말 것. 디버깅용 `cv2.imwrite`, `VideoWriter`, `MediaRecorder`도 금지한다. 메모리에서 좌표를 뽑은 뒤 바로 버린다.
-- NEVER: `data/`, `models/`, `.env`, 기획 문서(hwp, hwpx, pdf, docx), 대화 기록을 커밋하지 말 것. 저장소가 공개되어 있으므로 커밋한 내용은 누구나 볼 수 있다고 보고, 계획서 원문을 옮겨 적지 않는다.
+- NEVER: `data/`, `models/`의 학습 결과와 기준 동작(`models/sign_model/`, `models/templates/`), `.env`, 기획 문서(hwp, hwpx, pdf, docx), 대화 기록을 커밋하지 말 것. 저장소가 공개되어 있으므로 커밋한 내용은 누구나 볼 수 있다고 보고, 계획서 원문을 옮겨 적지 않는다.
 - NEVER: 상위 폴더의 사업계획서 원본과 카카오톡 기록을 열지 말 것. 필요한 내용은 이 파일에 있다.
 - IMPORTANT: 번역용 LLM에는 인식한 단어 배열과 의문문 여부만 보낸다. 좌표, 영상, 이름, 음성 인식 결과는 보내지 않는다.
 - IMPORTANT: API 키는 환경변수로만 읽는다. 브라우저로 내려가는 코드에 넣지 말고 서버에서 호출한다.
@@ -67,7 +67,7 @@
 | `server/`          | API, 문장화                                      |
 | `web/`             | 태블릿 화면, 자막, 음성 입출력                   |
 | `eval/`            | 시연 대본, 정확도와 응답 시간 측정               |
-| `data/`, `models/` | 데이터와 학습 결과(커밋 금지)                    |
+| `data/`, `models/` | 데이터와 학습 결과(커밋 금지). 단 `models/*.task` 사전학습 모델은 공개 모델이라 커밋한다 |
 
 - 맡은 폴더 밖을 고쳐야 하면 먼저 무엇을 왜 바꾸는지 말하고 확인을 받는다.
 
@@ -213,7 +213,7 @@ python -m pytest model server                           # 좌표, 인식, 비수
 ```
 
 - 대화 모드는 `.env`에 `SIGNLENS_INPUT_MODE=conversation`을 쓰고 `python -m server`로 실행한다. PowerShell에서는 `변수=값 명령` 형식이 되지 않는다.
-- 실제 인식을 켜려면 `pip install -r model/requirements.txt`, `models/`의 사전학습 모델 3개(`hand_landmarker.task`, `pose_landmarker_lite.task`, `face_landmarker.task`, 직접 내려받고 커밋 금지), `models/templates/`의 기준 동작이 필요하고 `.env`에 `SIGNLENS_MOCK=0`을 넣는다.
+- 실제 인식을 켜려면 `pip install -r model/requirements.txt`, `models/`의 사전학습 모델 3개(`hand_landmarker.task`, `pose_landmarker_lite.task`, `face_landmarker.task`, 저장소에 들어 있다. 공개 모델이므로 커밋한다), `models/templates/`의 기준 동작이 필요하고 `.env`에 `SIGNLENS_MOCK=0`을 넣는다.
 - 촬영은 `python -m server`를 띄우고 스마트폰에서 `/capture/record.html`을 연다. 저장한 파일은 `data/capture/`에 생기며 커밋하지 않는다.
 - 인증서가 없으면 HTTP로 뜬다. 스마트폰 카메라를 쓰려면 README의 HTTPS 절을 따른다.
 - AI 허브 학습 명령은 아직 없다.
