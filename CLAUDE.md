@@ -175,10 +175,10 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 1. 이슈 생성: `.github/ISSUE_TEMPLATE/`의 템플릿으로 만들고 이슈 번호를 받는다.
 2. 브랜치 생성: 최신 `main`에서 `브랜치타입/#이슈번호-작업내용`으로 만든다.
 3. 작업 및 커밋: Claude가 작업 브랜치에 직접 커밋한다. 목적 단위로 나눠 커밋하고, 매번 허락을 묻지 않는다.
-4. push: 사람이 한다. Claude는 커밋을 마치면 push할 브랜치 이름과 커밋 목록을 알려 준다.
+4. push: Claude가 자동으로 push한다. Claude는 커밋을 마치면 push한 브랜치 이름과 커밋 목록을 알려 준다.
 5. PR: push된 뒤 `main`을 base로 만든다. 담당자가 실행 결과를 확인하고 직접 머지한다.
 
-- NEVER: push와 머지를 하지 말 것. `git push`, `gh pr merge`, `main`으로의 `git merge`는 모두 사람이 직접 한다. PR을 만드는 과정에서 자동으로 push되는 것도 막는다.
+- NEVER: 머지를 하지 말 것. `gh pr merge`, `main`으로의 `git merge`는 모두 사람이 직접 한다. PR을 만드는 과정에서 자동으로 push되는 것은 허용한다..
 - NEVER: `main`에 커밋하지 말 것. 커밋하기 전에 현재 브랜치와 스테이징된 파일을 확인한다.
 - YOU MUST: 이슈 번호를 모르면 지어내지 말고 묻는다. 이슈가 없으면 만들 내용을 먼저 제안한다.
 - IMPORTANT: 이슈와 PR에도 AI 허브 데이터, 수어 입력 영상, API 키, 사업계획서 내용을 올리지 않는다.
