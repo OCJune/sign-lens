@@ -196,7 +196,8 @@ pip install -r eval/requirements.txt       # 평가 도구
 python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
 ```
 
-- `model/requirements.txt`(MediaPipe 등)는 좌표 추출 담당이 설치와 동작을 확인한 뒤 명령을 추가한다.
+- 좌표 추출 테스트(Python 3.14, MediaPipe 1.4.0에서 확인): `pip install -r model/requirements.txt pytest` 후 `python -m pytest model`
+- 사전학습 모델 3개(`hand_landmarker.task`, `pose_landmarker_lite.task`, `face_landmarker.task`)는 `models/`에 직접 내려받는다(커밋 금지). 없으면 실제 모델 테스트 1개만 건너뛴다.
 - 인증서가 없으면 HTTP로 뜬다. 스마트폰 카메라를 쓰려면 README의 HTTPS 절을 따른다.
 - 학습과 평가 명령은 아직 없다.
 
