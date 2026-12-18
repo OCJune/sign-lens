@@ -12,3 +12,4 @@ AI로 작성한 범위를 한 줄씩 남긴다.
 - 직원 음성 자막(web/caption.js, web/app.js, web/index.html, eval/test_caption.js, docs/speech-check.md, #4): Claude Code로 작성, 담당자 확인 전
 - Gemini 요청 기한 하한과 기본 모델 변경, 단어 모드 음성 출력 중 자막 멈춤(server/sentence.py, web/app.js, eval/test_sentence.py, eval/test_confirm.js, #4): Claude Code로 작성, 담당자 확인 전
 - 좌표 전용 촬영 도구(model/capture_store.py, server/record.py, capture/record.html, capture/record.js, 각 테스트, CLAUDE.md, #8): Claude Code로 작성, 담당자 확인 전
+- 단어 인식 학습 Colab 노트북(model/train_word_recognizer.ipynb, CLAUDE.md의 Colab 허용 문구, #10): Claude Code로 작성, 합성 좌표로만 로컬 점검했고 실제 AI 허브 데이터와 Colab에서는 실행하지 못함, 담당자 확인 전
