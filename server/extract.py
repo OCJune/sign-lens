@@ -32,13 +32,14 @@ def max_pending() -> int:
 
 
 class FrameExtractor:
-    def __init__(self, sink: Callable[[FrameLandmarks, float], None] | None = None):
+    def __init__(self, sink: Callable[[FrameLandmarks, float], None] | None = None, keep: bool = True):
         self._pending: deque[tuple[bytes, float]] = deque()
         self._wake = asyncio.Event()
         self._idle = asyncio.Event()
         self._idle.set()
         self._task: asyncio.Task | None = None
         self._sink = sink
+        self._keep = keep  # False면 좌표를 쌓지 않고 sink로만 넘긴다
         self.coords: list[tuple[FrameLandmarks, float]] = []  # (좌표, 도착 시각)
         self.dropped = 0
 
@@ -62,7 +63,8 @@ class FrameExtractor:
                     continue  # 깨진 프레임 한 장은 건너뛴다
                 finally:
                     del jpeg
-                self.coords.append((lm, at))
+                if self._keep:
+                    self.coords.append((lm, at))
                 if self._sink:
                     self._sink(lm, at)
             self._idle.set()
@@ -77,6 +79,10 @@ class FrameExtractor:
             pass
         coords, self.coords = self.coords, []
         return [lm for lm, _ in coords]
+
+    def idle(self) -> bool:
+        """밀린 프레임이 없고 변환 중인 프레임도 없다."""
+        return self._idle.is_set()
 
     def reset(self) -> None:
         self._pending.clear()

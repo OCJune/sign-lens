@@ -130,7 +130,7 @@ async def capture_conversation(ws: WebSocket) -> None:
             if message["type"] == "websocket.disconnect":
                 return
             if message.get("bytes") is not None:
-                conv.frame()
+                conv.frame(message["bytes"])
                 continue
             try:
                 data = json.loads(message.get("text") or "")
