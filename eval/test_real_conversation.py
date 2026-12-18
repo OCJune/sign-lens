@@ -58,12 +58,12 @@ def sentence(words, gap=14, end=40):
     return out
 
 
-def play(phone, frames):
+def play(phone, frames, pace=PACE):
     base = len(FRAMES)
     FRAMES.extend(frames)
     for i in range(len(frames)):
         phone.send_bytes(str(base + i).encode())
-        time.sleep(PACE)
+        time.sleep(pace)
 
 
 def session(fn):
@@ -130,6 +130,30 @@ def test_no_input_during_confirm_is_ignored(tab, ph):
     time.sleep(0.5)
     assert srv.conv.utterance_id == 1 and srv.conv.state == "confirming" and srv.conv._seg == []
     assert before > 0
+
+
+@session
+def test_window_mode_continuous_words_without_pause(tab, ph):
+    """멈춤 없이 이어서 한 문장. 기준 동작은 15fps로 촬영한 것이라 같은 속도로 보낸다."""
+    os.environ["SIGNLENS_SEGMENT"] = "window"
+    try:
+        for order in ([4, 1, 3], [0, 2, 3, 1]):
+            frames = []
+            for i, w in enumerate(order):
+                frames += synth.sign_frames(w, 3, np.random.default_rng(6000 + 10 * w + i), frames=28, lead=0, tail=0)
+            play(ph, frames + idle(22), pace=1 / 15)
+            t0 = time.monotonic()
+            u = recv(tab, "utterance")
+            assert u["status"] == "ok" and [w["word"] for w in u["words"]] == [synth.NAMES[w] for w in order], u
+            recv(tab, "sentence")
+            assert recv(tab, "state")["state"] == "confirming"
+            send(tab, type="again")
+            assert recv(tab, "state")["state"] == "signing"
+        # 기준 동작과 먼 움직임은 없음으로 버린다
+        play(ph, synth.sign_frames(9, 3, frames=40, lead=0, tail=0) + idle(22), pace=1 / 15)
+        assert recv(tab, "utterance")["status"] == "retry"
+    finally:
+        del os.environ["SIGNLENS_SEGMENT"]
 
 
 if __name__ == "__main__":
