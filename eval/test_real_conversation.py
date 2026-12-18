@@ -13,8 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.update({"SIGNLENS_MOCK": "0", "SIGNLENS_INPUT_MODE": "conversation", "SIGNLENS_SENTENCE_PAUSE": "0.7",
+os.environ.update({"SIGNLENS_MOCK": "0", "SIGNLENS_INPUT_MODE": "conversation", "SIGNLENS_SENTENCE_PAUSE": "1.0",
                    "SIGNLENS_WORD_PAUSE": "0.3", "SIGNLENS_MAX_SENTENCE": "20"})
+os.environ["GEMINI_API_KEY"] = ""  # .env의 실제 키가 읽혀 Gemini를 부르지 않게 비워 둔다
 
 import numpy as np  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -61,9 +62,10 @@ def sentence(words, gap=14, end=40):
 def play(phone, frames, pace=PACE):
     base = len(FRAMES)
     FRAMES.extend(frames)
+    start = time.perf_counter()
     for i in range(len(frames)):
         phone.send_bytes(str(base + i).encode())
-        time.sleep(pace)
+        time.sleep(max(0.0, start + (i + 1) * pace - time.perf_counter()))  # 늦어진 만큼 덜 쉬어 간격이 밀리지 않게 한다
 
 
 def session(fn):
