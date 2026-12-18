@@ -51,7 +51,7 @@ def recognize_frames(frames: list[FrameLandmarks]) -> dict:
 # zip이 없거나 읽지 못하면 dtw로 대신하고 로그를 한 줄만 남긴다.
 # 아래 판정 함수들은 torch 없이 동작한다(테스트 가능).
 
-RECOGNIZER_MODES = ("dtw", "model", "ensemble")
+RECOGNIZER_MODES = ("dtw", "model", "ensemble", "agree")
 DEFAULT_SIGN_MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "sign_model"
 PROTO_MIN_COS = 0.6  # decision.json에 min_proto_cos가 없을 때 쓰는 임시 값. 측정으로 정한 값이 아니다.
 
@@ -101,6 +101,21 @@ def ensemble_decide(judged: dict, dtw: dict, proto_word: str, proto_ok: bool) ->
     return retry_result(judged.get("confidence", 0.0))
 
 
+def agree_decide(judged: dict, dtw: dict) -> dict:
+    """모델과 DTW가 모두 ok이고 단어가 같을 때만 ok. 확률은 낮은 쪽을 쓴다."""
+    if judged.get("status") == "ok" and dtw.get("status") == "ok" and judged["word"] == dtw["word"]:
+        return {**judged, "confidence": min(judged["confidence"], dtw["confidence"])}
+    return retry_result(min(judged.get("confidence", 0.0), dtw.get("confidence", 0.0)))
+
+
+def templates_ready() -> bool:
+    try:
+        get_recognizer()
+        return True
+    except Exception:
+        return False
+
+
 def pause_cut(state_probs, fps: float = 15.0, pause_prob: float = 0.5, pause_sec: float = 0.6) -> bool:
     """상태 헤드의 멈춤 확률(열 2)이 pause_prob 이상인 상태가 pause_sec 이상 이어지면 True(문장을 끊는다)."""
     p = np.asarray(state_probs, np.float64)
@@ -112,12 +127,13 @@ def pause_cut(state_probs, fps: float = 15.0, pause_prob: float = 0.5, pause_sec
 class SignModel:
     """Conformer 판정기. 클래스, 대표 임베딩, 판정 기준(decision.json)을 가진다."""
 
-    def __init__(self, classes, other, net, prototypes, decision: dict):
+    def __init__(self, classes, other, net, prototypes, decision: dict, nms_config: dict | None = None):
         self.classes = list(classes)
         self.other = other
         self.net = net
         self.prototypes = np.asarray(prototypes, np.float64)
         self.decision = dict(decision)
+        self.nms_config = dict(nms_config or {})
 
     @classmethod
     def load(cls, folder=None) -> "SignModel":
@@ -136,13 +152,14 @@ class SignModel:
             with np.load(io.BytesIO(z.read("prototypes.npz")), allow_pickle=False) as pz:
                 protos = pz["emb"]
             decision = json.loads(z.read("decision.json").decode("utf-8"))
+            nms_config = json.loads(z.read("nms_config.json").decode("utf-8")) if "nms_config.json" in z.namelist() else {}
         cfg = ckpt["model_cfg"]
         if cfg["input_dim"] != FEAT_DIM:
             raise ValueError("모델 입력 크기가 전처리 v2와 다르다. 노트북과 저장소의 preprocess_v2를 맞춘다")
         net = ConformerLite(**cfg)
         net.load_state_dict(ckpt["state_dict"])
         net.eval()
-        return cls(label["classes"], label.get("other", "기타"), net, protos, decision)
+        return cls(label["classes"], label.get("other", "기타"), net, protos, decision, nms_config)
 
     def judge(self, seq) -> dict:
         import torch
@@ -216,20 +233,29 @@ def recognize_word(frames: list[FrameLandmarks], times: list[float]) -> dict:
         out = model.judge(from_mediapipe(frames, times))
     except PreprocessError:
         return retry_result(0.0)
-    if mode == "model":
+    if mode == "model" or (mode == "agree" and not templates_ready()):
         result = dict(out["judged"])
+    elif mode == "agree":
+        result = agree_decide(out["judged"], _dtw_or_retry(frames))
     else:
         result = ensemble_decide(out["judged"], _dtw_or_retry(frames), out["proto_word"], out["proto_ok"])
     if result["status"] == "ok":
-        result["is_question"] = bool(nms.analyze(out["face"], out["face_ok"], [])["is_question"])
+        result["is_question"] = bool(nms.analyze(out["face"], out["face_ok"], [], config=getattr(model, "nms_config", None))["is_question"])
     return result
 
 
 def preload_sign_model() -> None:
-    """서버 시작 때 판정기를 미리 읽는다. dtw 모드에서는 아무 일도 하지 않는다."""
-    if recognizer_mode() == "dtw":
-        return
-    try:
-        get_sign_model()
-    except Exception as e:
-        print(f"기준 모델 준비 실패(DTW로 대신합니다): {e}")
+    """서버 시작 때 판정기를 미리 읽고, 실제로 쓰는 방식을 한 줄로 알린다."""
+    mode, has_dtw, has_model = recognizer_mode(), templates_ready(), False
+    if mode != "dtw":
+        try:
+            get_sign_model()
+            has_model = True
+        except Exception as e:
+            print(f"기준 모델 준비 실패(DTW로 대신합니다): {e}")
+    used = mode if has_model else "dtw"
+    if used in ("ensemble", "agree") and not has_dtw:
+        used = "model"
+    if used == "dtw" and not has_dtw:
+        used = "없음(모두 다시 입력 요청)"
+    print(f"인식 방식: 설정 {mode} | 모델 {'있음' if has_model else '없음'} | 기준 동작 {'있음' if has_dtw else '없음'} | 실제 사용 {used}")
