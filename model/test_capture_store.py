@@ -116,3 +116,50 @@ def test_decode_jpeg_in_memory(tmp_path):
 def test_decode_rejects_garbage():
     with pytest.raises(Exception):
         decode_jpeg(b"not a jpeg")
+
+
+# ---------------------------------------------------------------- 문장 라벨, 시각, 문장 유형
+
+import numpy as np  # noqa: E402
+
+from model.capture_store import CaptureRecorder as _Rec, validate_label  # noqa: E402
+
+
+def _frame(i):
+    from model.landmarks import FrameLandmarks
+
+    f = FrameLandmarks(width=64, height=48)
+    f.pose_detected = True
+    f.pose_visibility = np.ones(33, np.float32)
+    return f
+
+
+def test_other_label_and_plus_sentence_are_allowed():
+    assert validate_label("기타") == "기타"
+    assert validate_label("교통카드+충전+방법") == "교통카드+충전+방법"
+    assert _Rec("기타", "s01").word == "기타"
+
+
+@pytest.mark.parametrize("bad", ["교통카드+", "+충전", "충전++방법", "충전+../x", "a b+충전", ""])
+def test_bad_sentence_parts_are_rejected(bad):
+    with pytest.raises(ValueError):
+        validate_label(bad)
+
+
+def test_sentence_type_must_be_known():
+    assert _Rec("충전", "s01", sentence_type="negation").sentence_type == "negation"
+    with pytest.raises(ValueError):
+        _Rec("충전", "s01", sentence_type="unknown")
+
+
+def test_saved_file_has_relative_times_and_sentence_type(tmp_path):
+    r = _Rec("교통카드+충전", "s02", sentence_type="question")
+    for i in range(5):
+        r.add(_frame(i), at=10.0 + i / 15)
+    path = r.save(tmp_path)
+    with np.load(path, allow_pickle=False) as z:
+        assert z["t"].dtype == np.float32
+        assert np.allclose(z["t"], np.arange(5) / 15, atol=1e-5)
+        assert str(z["sentence_type"]) == "question"
+        assert str(z["word"]) == "교통카드+충전"
+    assert path.parent.name == "교통카드+충전"

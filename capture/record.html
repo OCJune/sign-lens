@@ -28,6 +28,17 @@
   <label>단어
     <select id="word"></select>
   </label>
+  <label>직접 입력 (문장은 교통카드+충전+방법처럼 +로 이어요. 비우면 위 단어를 써요)
+    <input id="text-word" type="text" maxlength="60" autocomplete="off">
+  </label>
+  <label>문장 유형
+    <select id="sentence-type">
+      <option value="declarative">평서문</option>
+      <option value="question">의문문</option>
+      <option value="negation">부정문</option>
+      <option value="affirmation">긍정문</option>
+    </select>
+  </label>
   <label>화자 코드 (이름 대신 s01처럼)
     <input id="speaker" type="text" value="s01" maxlength="4" autocomplete="off">
   </label>

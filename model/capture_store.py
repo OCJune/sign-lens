@@ -37,6 +37,26 @@ def validate_word(word: str) -> str:
     return word
 
 
+SENTENCE_TYPES = ("declarative", "question", "negation", "affirmation")
+OTHER_LABEL = "기타"  # 학습 클래스에 없는 단어를 모아 두는 이름
+
+
+def validate_label(label: str) -> str:
+    """단어 하나, "기타", 또는 "교통카드+충전+방법"처럼 +로 이은 문장을 허용한다. 각 단어는 validate_word 규칙을 따른다."""
+    if not isinstance(label, str) or not label:
+        raise ValueError("단어를 적어 주세요")
+    parts = label.split("+")
+    for p in parts:
+        validate_word(p)
+    return label
+
+
+def validate_sentence_type(sentence_type: str) -> str:
+    if sentence_type not in SENTENCE_TYPES:
+        raise ValueError("문장 유형은 평서문, 의문문, 부정문, 긍정문 중 하나여야 해요")
+    return sentence_type
+
+
 def validate_speaker(speaker: str) -> str:
     if not isinstance(speaker, str) or not _SPEAKER_RE.match(speaker):
         raise ValueError("화자 코드는 s01처럼 s와 숫자로 적어 주세요(이름은 쓰지 않아요)")
@@ -58,11 +78,13 @@ def decode_jpeg(data: bytes) -> np.ndarray:
 class CaptureRecorder:
     """한 번의 촬영 동안 프레임별 좌표를 모은다. 프레임 이미지는 받지 않는다."""
 
-    def __init__(self, word: str, speaker: str, is_question: bool = False, mirrored: bool = False):
-        self.word = validate_word(word)
+    def __init__(self, word: str, speaker: str, is_question: bool = False, mirrored: bool = False,
+                 sentence_type: str = "declarative"):
+        self.word = validate_label(word)
         self.speaker = validate_speaker(speaker)
         self.is_question = bool(is_question)
         self.mirrored = bool(mirrored)
+        self.sentence_type = validate_sentence_type(sentence_type)
         self._frames: list[FrameLandmarks] = []
         self._times: list[float] = []
 
@@ -96,7 +118,10 @@ class CaptureRecorder:
         import mediapipe
 
         pose = np.stack([np.concatenate([f.pose, f.pose_visibility[:, None]], axis=1) for f in fr])
+        t0 = self._times[0]
         return {
+            "t": np.array([x - t0 for x in self._times], dtype=np.float32),
+            "sentence_type": np.array(self.sentence_type),
             "pose": pose.astype(np.float32),
             "left_hand": np.stack([f.left_hand for f in fr]),
             "right_hand": np.stack([f.right_hand for f in fr]),
