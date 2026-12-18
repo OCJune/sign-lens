@@ -8,7 +8,7 @@ CLAUDE.md의 "모듈 사이의 데이터 형식"에 있는 핵심 JSON 예시의
 - 단어 모드: 텍스트 메시지는 `{"type": "word_start"}`와 `{"type": "word_end"}`다. 두 신호 사이의 프레임이 한 단어 구간이다.
 - 대화 모드(`SIGNLENS_INPUT_MODE=conversation`): `conversation_start`, `conversation_end`, 자동 구분이 실패할 때 사람이 누르는 `sentence_end`를 보낸다. 프레임은 대화 중 계속 보내고, 서버는 `signing` 상태의 프레임만 쓴다.
 - 서버는 프레임을 메모리에서 좌표로 바꾼 뒤 바로 버리고, 단어 모드에서는 `word_end`에 단어 인식 결과 형식으로 응답한다.
-- 단어 모드에서 태블릿은 `/ws/events`로 `{"type": "word", ...인식 결과}`와 `{"type": "sentence", ...문장}`을 받는다.
+- 단어 모드에서 태블릿은 `/ws/events`로 `{"type": "word", ...인식 결과}`와 `{"type": "sentence", ...문장}`을 받는다. LLM이 `need_retry`를 true로 답하면 `POST /api/sentence`는 단어 retry(`status: "retry"`)를 돌려주고 `word` 이벤트로 알린다. 대화 모드는 `sentence` 대신 같은 `id`의 `utterance` retry를 보내고 `signing`에 남는다.
 - 대화 모드에서 태블릿과 스마트폰은 `{"type": "state", "state": "idle|signing|confirming|speaking|reply", "recognizing": bool}`, `utterance`, `sentence`를 받는다. 태블릿은 `/ws/events`로 `conversation_start`, `conversation_end`, `confirm`, `speak_done`, `again`, `reply_done`을 서버에 보낸다.
 - `SIGNLENS_MOCK=1`일 때만 `word_end`와 `sentence_end`에 `"mock_retry": true`를 넣어 다시 입력 상황을 만들 수 있다. 대화 모드에서는 `{"type": "mock_hands_down"}`으로 "손이 내려감"을 흉내 낸다.
 

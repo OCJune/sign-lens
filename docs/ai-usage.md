@@ -16,3 +16,4 @@ AI로 작성한 범위를 한 줄씩 남긴다.
 - README의 HTTPS 접속 절(핫스팟, 루트 인증서 설치, 문제 해결, #22): Claude Code로 작성, 실기기에서는 확인하지 못함, 담당자 확인 전
 - 실제 단어 인식(model/preprocess.py, similarity.py, build_templates.py, live.py, word_recognizer.py, motion.py, windows.py, synth.py, server/extract.py, server/conversation.py의 좌표 기반 멈춤 판단, eval/evaluate_real.py, 각 테스트, CLAUDE.md, #24): Claude Code로 작성. 합성 좌표로만 확인했고 실제 촬영 좌표와 기기에서는 실행하지 못함, 담당자 확인 전
 - CLAUDE.md 정리와 docs/protocol.md 분리, README 테스트 명령과 push 문구 수정(#26): Claude Code로 작성, 담당자 확인 전
+- 문장화 프롬프트 교체와 응답 검사, need_retry 처리(server/sentence.py, conversation.py, main.py, web/app.js, 각 테스트, CLAUDE.md, #28): Claude Code로 작성. 프롬프트 문구는 담당자가 작성한 것을 그대로 옮김, 담당자 확인 전
