@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 from model.recognizer import mock_enabled, recognize  # noqa: E402
+from server.extract import FrameExtractor  # noqa: E402
 from server.confidence import gate_word  # noqa: E402
 from server.conversation import Conversation, input_mode  # noqa: E402
 from server.record import record_session  # noqa: E402
@@ -21,6 +22,8 @@ from server.sentence import make_sentence, prepare as prepare_llm  # noqa: E402
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await asyncio.to_thread(prepare_llm)  # 이벤트 루프를 막지 않고 LLM 클라이언트를 준비한다
+    if not mock_enabled():
+        await asyncio.to_thread(warm_up)  # 첫 프레임이 모델 읽기를 기다리지 않게 미리 읽는다
     yield
 
 
@@ -48,6 +51,30 @@ async def broadcast_all(message: dict) -> None:
 
 
 conv = Conversation(broadcast_all)
+
+RETRY_WORD = {"status": "retry", "word": None, "confidence": 0.0, "is_question": False}
+
+
+def warm_up() -> None:
+    from model.word_recognizer import get_recognizer
+    from server.record import get_extractor
+
+    try:
+        get_extractor()
+        get_recognizer()
+    except Exception as e:  # 모델이나 기준 동작이 없어도 서버는 뜬다. 인식 때 retry로 알린다
+        print(f"실제 인식 준비 실패: {e}")
+
+
+async def recognize_real(coords: list) -> dict:
+    """실제 단어 인식. 기준 동작이 없거나 오류면 추측하지 않고 retry."""
+    from model.word_recognizer import recognize_frames
+
+    try:
+        return await asyncio.to_thread(recognize_frames, coords)
+    except Exception as e:
+        print(f"단어 인식 실패: {e}")
+        return dict(RETRY_WORD)
 
 
 class SentenceRequest(BaseModel):
@@ -127,32 +154,45 @@ async def capture(ws: WebSocket) -> None:
         return
     frames = 0
     in_word = False  # word_start와 word_end 사이에만 true
-    while True:
-        message = await ws.receive()
-        if message["type"] == "websocket.disconnect":
-            return
-        if message.get("bytes") is not None:
-            if in_word:
-                frames += 1
-            continue
-        try:
-            data = json.loads(message.get("text") or "")
-        except json.JSONDecodeError:
-            continue
-        kind = data.get("type") if isinstance(data, dict) else None
-        if kind == "word_start":
-            frames = 0
-            in_word = True
-        elif kind == "word_end":
-            was_in_word, in_word = in_word, False
-            if was_in_word and frames > 0:
-                result = gate_word(recognize(frames, force_retry=bool(data.get("mock_retry"))))
-            else:
-                # 구간이 없거나 프레임이 없으면 추측하지 않고 다시 입력을 요청한다
-                result = {"status": "retry", "word": None, "confidence": 0.0, "is_question": False}
-            frames = 0
-            await ws.send_json(result)
-            await broadcast({"type": "word", **result})
+    real = not mock_enabled()
+    extractor = FrameExtractor() if real else None
+    try:
+        while True:
+            message = await ws.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            if message.get("bytes") is not None:
+                if in_word:
+                    frames += 1
+                    if extractor:
+                        extractor.submit(message["bytes"])
+                continue
+            try:
+                data = json.loads(message.get("text") or "")
+            except json.JSONDecodeError:
+                continue
+            kind = data.get("type") if isinstance(data, dict) else None
+            if kind == "word_start":
+                frames = 0
+                in_word = True
+                if extractor:
+                    extractor.reset()
+            elif kind == "word_end":
+                was_in_word, in_word = in_word, False
+                if was_in_word and frames > 0:
+                    if extractor:
+                        result = gate_word(await recognize_real(await extractor.flush()))
+                    else:
+                        result = gate_word(recognize(frames, force_retry=bool(data.get("mock_retry"))))
+                else:
+                    # 구간이 없거나 프레임이 없으면 추측하지 않고 다시 입력을 요청한다
+                    result = dict(RETRY_WORD)
+                frames = 0
+                await ws.send_json(result)
+                await broadcast({"type": "word", **result})
+    finally:
+        if extractor:
+            extractor.close()
 
 
 @app.websocket("/ws/record")
