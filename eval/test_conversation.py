@@ -3,6 +3,7 @@
 실행: python eval/test_conversation.py   (저장소 루트에서)
 임시 인식기(SIGNLENS_MOCK=1) 기준이다. 대기 시간은 테스트에서 짧게 줄인다.
 """
+import asyncio
 import json
 import os
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ["SIGNLENS_MOCK"] = "1"
+os.environ["GEMINI_API_KEY"] = ""  # .env의 실제 키가 읽혀 Gemini를 부르지 않게 비워 둔다
 os.environ["SIGNLENS_INPUT_MODE"] = "conversation"
 os.environ["SIGNLENS_SENTENCE_PAUSE"] = "0.05"
 os.environ["SIGNLENS_MAX_SENTENCE"] = "0.3"
@@ -61,6 +63,7 @@ def fresh():
     rec._next_sentence = 0
     sentence_calls.clear()
     srv.conv.state, srv.conv.frames, srv.conv.utterance_id = "idle", 0, 0
+    srv.conv._busy = False
 
 
 def test_two_sentence_conversation():
@@ -170,6 +173,135 @@ def test_word_mode_still_works():
             assert srv.conv.state == "idle"
     finally:
         os.environ["SIGNLENS_INPUT_MODE"] = "conversation"
+
+
+# ---- LLM을 기다리는 동안의 처리 (#5 수정) ----
+slow_calls: list[list[str]] = []
+
+
+def slow_make(delay=0.5):
+    async def make(words, is_question):
+        slow_calls.append(list(words))
+        await asyncio.sleep(delay)
+        return {"sentence": "느린 문장", "source": "llm"}
+
+    return make
+
+
+def with_slow_llm(fn):
+    """convmod.make_sentence를 0.5초 걸리는 가짜로 바꿔 fn()을 실행하고 되돌린다."""
+    saved = convmod.make_sentence
+    convmod.make_sentence = slow_make()
+    slow_calls.clear()
+    try:
+        return fn()
+    finally:
+        convmod.make_sentence = saved
+
+
+def new_conv():
+    sent: list[dict] = []
+
+    async def emit(msg):
+        sent.append(msg)
+
+    rec._next_sentence = 0
+    return convmod.Conversation(emit), sent
+
+
+def test_llm_wait_does_not_process_twice():
+    async def go():
+        conv, sent = new_conv()
+        await conv.signal({"type": "conversation_start"})
+        conv.frames = 5
+        task = asyncio.create_task(conv._finish())  # 문장 1을 LLM에 보내고 기다린다
+        await asyncio.sleep(0.1)
+        assert conv.state == "signing" and conv._busy
+        for _ in range(5):
+            conv.frame()  # 기다리는 동안 온 프레임은 세지 않는다
+        assert conv.frames == 0 and conv._max_task is None
+        await conv.signal({"type": "sentence_end"})  # 사람이 누른 문장 끝도 무시한다
+        conv.hands_down()  # 손 내림 타이머도 걸지 않는다
+        await asyncio.sleep(0.2)
+        await task
+        return conv, sent
+
+    conv, sent = with_slow_llm(lambda: asyncio.run(go()))
+    assert len(slow_calls) == 1, slow_calls  # LLM은 한 번만 부른다
+    utterances = [m for m in sent if m["type"] == "utterance"]
+    sentences = [m for m in sent if m["type"] == "sentence"]
+    assert len(utterances) == 1 and len(sentences) == 1, sent
+    assert sentences[0]["id"] == utterances[0]["id"] == 1  # 문장의 id는 그 문장을 만든 utterance의 id
+    assert conv.state == "confirming" and conv.frames == 0 and not conv._busy
+
+
+def test_llm_wait_over_websocket():
+    fresh()
+
+    def run():
+        with TestClient(srv.app) as c, c.websocket_connect("/ws/events") as tab, c.websocket_connect("/ws/capture") as phone:
+            start(tab)
+            frames(phone)
+            send(phone, type="mock_hands_down")  # 타이머가 문장을 끝내고 LLM을 기다린다
+            u = recv(tab, "utterance")
+            frames(phone, 5)  # 기다리는 동안 프레임과 문장 끝이 더 온다
+            send(phone, type="sentence_end")
+            send(phone, type="mock_hands_down")
+            import time
+            time.sleep(0.2)
+            s = recv(tab, "sentence")
+            assert recv(tab, "state")["state"] == "confirming"
+            send(tab, type="conversation_end")
+            assert recv(tab, "state")["state"] == "idle"
+            return u, s
+
+    u, s = with_slow_llm(run)
+    assert len(slow_calls) == 1, slow_calls
+    assert s["id"] == u["id"] == 1, (u, s)
+
+
+def test_again_and_reply_done_reset_frames_and_timers():
+    async def go(kind, state):
+        conv, _ = new_conv()
+        await conv.signal({"type": "conversation_start"})
+        conv.state = state
+        conv.frames = 7  # 앞 문장에서 남은 값
+        stale = asyncio.create_task(asyncio.sleep(10))
+        conv._max_task = stale
+        await conv.signal({"type": kind})
+        await asyncio.sleep(0)
+        assert conv.state == "signing"
+        assert conv.frames == 0 and conv._max_task is None and conv._pause_task is None
+        assert stale.cancelled()  # 남은 15초 타이머는 취소되고, 다음 문장에서 처음부터 다시 건다
+        conv.frame()
+        assert conv.frames == 1 and conv._max_task is not None
+        conv._cancel_timers()
+
+    asyncio.run(go("again", "confirming"))
+    asyncio.run(go("reply_done", "reply"))
+
+
+def test_conversation_end_during_llm_wait_drops_late_sentence():
+    async def go():
+        conv, sent = new_conv()
+        await conv.signal({"type": "conversation_start"})
+        conv.frames = 5
+        task = asyncio.create_task(conv._finish())
+        await asyncio.sleep(0.1)
+        await conv.signal({"type": "conversation_end"})  # LLM을 기다리는 중에 대화가 끝난다
+        assert conv.state == "idle" and not conv._busy
+        await conv.signal({"type": "conversation_start"})  # 곧바로 새 대화를 시작해도
+        conv.frame()
+        assert conv.frames == 1  # 늦은 처리에 막히지 않고 프레임을 센다
+        conv._cancel_timers()  # 이 시험에서는 15초 제한 타이머가 끼어들지 않게 한다
+        await task
+        return conv, sent
+
+    conv, sent = with_slow_llm(lambda: asyncio.run(go()))
+    assert not any(m["type"] == "sentence" for m in sent), sent  # 늦게 도착한 문장은 버린다
+    assert conv.state == "signing" and conv.frames == 1 and not conv._busy
+    states = [m["state"] for m in sent if m["type"] == "state"]
+    assert "confirming" not in states, states
 
 
 if __name__ == "__main__":
