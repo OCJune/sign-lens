@@ -19,11 +19,11 @@ load_dotenv(ROOT / ".env")
 import server.sentence as sen  # noqa: E402
 
 CASES = [
-    ["장애인", "등록", "방법"],
-    ["서류", "어디"],
-    ["서류", "방법"],
-    ["등록", "어디"],
-    ["어디", "방법", "장애인"],
+    ["교통카드", "충전", "방법"],
+    ["엘리베이터", "어디"],
+    ["엘리베이터", "고장"],
+    ["교통카드", "어디"],
+    ["어디", "방법", "충전"],
 ]
 REPEAT = 3
 # 무료 한도(분당 호출 수)에 걸리면 429로 문장 틀이 쓰인다. 호출 사이에 간격을 둔다.
@@ -35,7 +35,7 @@ async def main() -> int:
         print("GEMINI_API_KEY가 없어 시험하지 못했다")
         return 1
     sen.prepare()
-    await sen.make_sentence(["서류", "어디"], False)  # 연결을 데우는 호출. 표에는 넣지 않는다
+    await sen.make_sentence(["엘리베이터", "어디"], False)  # 연결을 데우는 호출. 표에는 넣지 않는다
     print(f"모델 {sen.llm_model()}, 제한 {sen.llm_timeout()}초, 입력마다 {REPEAT}회, is_question=false")
     print("| 입력 | 결과(회차별) | 같은가 | 출처 | 응답 시간(초) | 최대 |")
     print("|---|---|---|---|---|---|")

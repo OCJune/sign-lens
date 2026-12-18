@@ -47,11 +47,11 @@ function setup(available) {
     await wait(5);
     const r = instances[0];
     assert(r.started && r.lang === "ko-KR" && r.continuous && r.interimResults);
-    r.onresult(result([["신청서와 장애인진단서 등을", false]]));
-    assert.deepStrictEqual(view.interim, { text: "신청서와 장애인진단서 등을", final: false });
+    r.onresult(result([["충전기에 카드를 올리고", false]]));
+    assert.deepStrictEqual(view.interim, { text: "충전기에 카드를 올리고", final: false });
     assert.deepStrictEqual(view.done, { text: "", final: true });
-    r.onresult(result([["신청서와 장애인진단서 등을 거주지 주민센터에 내시면 됩니다", true]]));
-    assert.deepStrictEqual(view.done, { text: "신청서와 장애인진단서 등을 거주지 주민센터에 내시면 됩니다", final: true });
+    r.onresult(result([["충전기에 카드를 올리고 금액을 고른 뒤 돈을 넣으시면 됩니다", true]]));
+    assert.deepStrictEqual(view.done, { text: "충전기에 카드를 올리고 금액을 고른 뒤 돈을 넣으시면 됩니다", final: true });
     assert.strictEqual(view.interim.text, "");
     console.log("통과: 인식 중과 확정 구분");
   }

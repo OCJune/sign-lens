@@ -4,13 +4,13 @@
 저장하는 것은 좌표 npz뿐이다(영상, 프레임 이미지 저장 없음).
 
 메시지(스마트폰 → 서버)
-  {"type": "record_start", "word": "등록", "speaker": "s01", "is_question": false, "mirrored": true}
+  {"type": "record_start", "word": "충전", "speaker": "s01", "is_question": false, "mirrored": true}
   바이너리: JPEG 프레임 1장
   {"type": "record_stop"}   저장하고 {"type": "saved", ...}로 답한다
   {"type": "record_cancel"} 저장하지 않고 버린다
 서버 → 스마트폰
   {"type": "recording", "frames": n, "hands": bool}  (5프레임마다)
-  {"type": "saved", "file": "등록/s01_01.npz", "frames": n, "hand_frames": n, "pose_frames": n, "face_frames": n}
+  {"type": "saved", "file": "충전/s01_01.npz", "frames": n, "hand_frames": n, "pose_frames": n, "face_frames": n}
   {"type": "error", "message": "..."}
 """
 from __future__ import annotations

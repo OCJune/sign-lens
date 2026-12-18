@@ -62,7 +62,7 @@ def test_no_data_or_one_speaker_stops_with_message():
         for case in ("none", "one"):
             data = Path(d) / case
             if case == "one":
-                synth.write_capture(data / "등록" / "s01_01.npz", "등록", synth.sign_frames(1, 0), "s01")
+                synth.write_capture(data / "충전" / "s01_01.npz", "충전", synth.sign_frames(1, 0), "s01")
             try:
                 bt.build(data, Path(d) / "out", set())
             except SystemExit as e:

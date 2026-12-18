@@ -89,9 +89,9 @@ def session(fn):
 
 @session
 def test_sentences_split_by_pauses_in_any_order(tab, ph):
-    play(ph, sentence([3, 0, 4]))  # 서류, 장애인, 어디 (시연 대본 순서가 아니다)
+    play(ph, sentence([3, 0, 4]))  # 엘리베이터, 교통카드, 어디 (시연 대본 순서가 아니다)
     u = recv(tab, "utterance")
-    assert u["status"] == "ok" and [w["word"] for w in u["words"]] == ["서류", "장애인", "어디"], u
+    assert u["status"] == "ok" and [w["word"] for w in u["words"]] == ["엘리베이터", "교통카드", "어디"], u
     assert u["is_question"] is False and all(0 < w["confidence"] <= 1 for w in u["words"])
     assert recv(tab, "sentence")["id"] == u["id"]
     assert recv(tab, "state")["state"] == "confirming"
@@ -99,9 +99,9 @@ def test_sentences_split_by_pauses_in_any_order(tab, ph):
     assert srv.conv._seg == [] and srv.conv._word_tasks == [] and srv.conv._extractor.coords == []
     send(tab, type="again")
     assert recv(tab, "state")["state"] == "signing"
-    play(ph, sentence([4, 1, 2, 3]))  # 어디, 등록, 방법, 서류
+    play(ph, sentence([4, 1, 2, 3]))  # 어디, 충전, 방법, 엘리베이터
     u = recv(tab, "utterance")
-    assert u["id"] == 2 and [w["word"] for w in u["words"]] == ["어디", "등록", "방법", "서류"], u
+    assert u["id"] == 2 and [w["word"] for w in u["words"]] == ["어디", "충전", "방법", "엘리베이터"], u
 
 
 @session

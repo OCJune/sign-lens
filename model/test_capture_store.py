@@ -27,7 +27,7 @@ def lm(hand=True, pose=True, face=True):
 
 
 def recorder(**kw):
-    args = dict(word="등록", speaker="s01", is_question=True, mirrored=True)
+    args = dict(word="충전", speaker="s01", is_question=True, mirrored=True)
     args.update(kw)
     return CaptureRecorder(**args)
 
@@ -37,7 +37,7 @@ def test_save_format_and_flags(tmp_path):
     for i, f in enumerate([lm(), lm(hand=False), lm(pose=False, face=False)]):
         r.add(f, at=i * 0.1)
     path = r.save(tmp_path)
-    assert path == tmp_path / "등록" / "s01_01.npz"
+    assert path == tmp_path / "충전" / "s01_01.npz"
     with np.load(path, allow_pickle=False) as z:
         assert z["pose"].shape == (3, POSE_POINTS, 4)
         assert z["left_hand"].shape == (3, HAND_POINTS, 3) and z["right_hand"].shape == (3, HAND_POINTS, 3)
@@ -46,7 +46,7 @@ def test_save_format_and_flags(tmp_path):
         assert z["hand_ok"].tolist() == [[True, False], [False, False], [True, False]]
         assert z["face_ok"].tolist() == [True, True, False]
         assert z["pose"][0, 0, 3] == pytest.approx(0.9)
-        assert str(z["word"]) == "등록" and str(z["speaker"]) == "s01"
+        assert str(z["word"]) == "충전" and str(z["speaker"]) == "s01"
         assert bool(z["is_question"]) and bool(z["mirrored"])
         assert (int(z["img_w"]), int(z["img_h"])) == (64, 48)
         assert float(z["fps"]) == pytest.approx(10.0)
@@ -78,7 +78,7 @@ def test_empty_recording_is_rejected(tmp_path):
     assert not list(tmp_path.rglob("*.npz"))
 
 
-@pytest.mark.parametrize("word", ["", "../x", "a/b", "a b", "가" * 21, "..", "등록\\x"])
+@pytest.mark.parametrize("word", ["", "../x", "a/b", "a b", "가" * 21, "..", "충전\\x"])
 def test_bad_word_rejected(word):
     with pytest.raises(ValueError):
         recorder(word=word)
