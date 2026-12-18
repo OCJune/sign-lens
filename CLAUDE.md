@@ -115,6 +115,7 @@
 - 촬영은 좌우 반전을 끄고 한다. 시연 화면(`/capture/`)이 반전 없이 보내기 때문이다.
 - 손이 검출되지 않은 프레임은 0으로 채우고 끝내지 말고, 검출 여부를 따로 표시한다.
 - 인식은 단어별 기준 동작과의 거리(DTW) 비교다(`model/similarity.py`). 소형 Transformer 학습(`model/train_word_recognizer.ipynb`)은 보류했고, 두 방식은 같은 추론 함수(`model/word_recognizer.py`) 뒤에 둔다. 전처리는 `model/preprocess.py` 하나를 학습, 기준 동작 생성, 추론이 같이 쓴다.
+- `SIGNLENS_RECOGNIZER`: dtw | model | ensemble | agree(둘의 답이 같을 때만)
 - 기준 동작은 `python -m model.build_templates --exclude-speaker s04`로 `data/capture`의 좌표에서 만든다(`models/templates/`, 커밋 금지). 평가용 화자(s04)는 기준 동작과 임계값 결정에 쓰지 않는다. 거리 임계값은 남은 화자를 한 명씩 빼고 맞혀 본 정답 거리 중 가장 먼 값의 1.2배로 정하고, 단어당 기준 동작은 `--max-templates`(기본 6)개로 제한한다. 기준 동작의 앞뒤 대기 프레임은 남기지 않는다(`trim_margin` 0).
 - 실제 인식(`SIGNLENS_MOCK=0`)의 흐름: 프레임을 별도 스레드에서 좌표로 바꾼다(`server/extract.py`). 변환이 밀리면 오래된 프레임을 건너뛴다(`SIGNLENS_MAX_PENDING_FRAMES`, 기본 4). 단어 모드는 `word_start`~`word_end` 좌표를 인식한다.
 - 대화 모드는 좌표로 손이 내려가거나 어깨너비 대비 `SIGNLENS_REST_SPEED`(기본 0.3/초) 아래로 멈춘 것을 판단한다. `SIGNLENS_SEGMENT=pause`(기본)는 `SIGNLENS_WORD_PAUSE`(기본 0.4초) 이상 쉬면 단어 경계, `SIGNLENS_SENTENCE_PAUSE` 이상이면 문장 끝이다. `window`는 멈춤 없는 동작을 겹치는 창으로 훑고, 기준 동작과 멀면 버린 뒤 같은 단어를 합친다. 이 기본값들은 측정으로 정한 값이 아니다.

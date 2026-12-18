@@ -71,18 +71,25 @@ def word_accuracy(rec: SimilarityRecognizer, files: list[Path]) -> dict:
     per: dict[str, list[int]] = {}
     times = []
     retry = 0
+    other = [0, 0]  # "기타" 동작: 걸러 낸 수, 전체
     for p in files:
         xy, valid, meta = pp.load_capture_npz(p)
+        if "+" in meta["word"]:
+            continue
         t0 = time.perf_counter()
         res = rec.recognize(xy, valid)
         times.append(time.perf_counter() - t0)
+        if meta["word"] == "기타":
+            other[0] += res["status"] != "ok"
+            other[1] += 1
+            continue
         hit = res["status"] == "ok" and res["word"] == meta["word"]
         retry += res["status"] != "ok"
         per.setdefault(meta["word"], [0, 0])
         per[meta["word"]][0] += hit
         per[meta["word"]][1] += 1
     hits, total = sum(v[0] for v in per.values()), sum(v[1] for v in per.values())
-    return {"hits": hits, "total": total, "retry": retry, "per_word": per, "ms": float(np.mean(times) * 1000)}
+    return {"hits": hits, "total": total, "retry": retry, "per_word": per, "other": other, "ms": float(np.mean(times) * 1000)}
 
 
 async def replay_sentence(words: list[str], takes: dict[str, list[Path]], k: int, segment: str) -> dict | None:
@@ -159,6 +166,8 @@ def main() -> int:
     acc = word_accuracy(rec, files)
     print(f"[단어] 화자 {args.speaker} {acc['total']}개 중 {acc['hits']}개 일치({acc['hits'] / acc['total']:.1%}), "
           f"다시 입력 {acc['retry']}개, 단어 하나 인식 평균 {acc['ms']:.0f}ms (이 노트북, 단어 {len(acc['per_word'])}개)")
+    if acc["other"][1]:
+        print(f"  기타 동작을 걸러 냄: {acc['other'][0]}/{acc['other'][1]}")
     print("  단어별:", {w: f"{h}/{n}" for w, (h, n) in sorted(acc["per_word"].items())})
 
     takes: dict[str, list[Path]] = {}

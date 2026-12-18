@@ -27,9 +27,13 @@ Source = tuple  # ("file", 경로) 또는 ("zip", zip경로, 멤버 이름)
 
 
 def _walk(root: Path, suffix: str):
-    """root 아래의 파일을 재귀로 찾는다. suffix는 소문자 확장자(.json, .zip)."""
+    """root 아래의 파일을 재귀로 찾는다. suffix는 소문자 확장자(.json, .zip).
+    AI 허브가 나눠 준 zip이 한 조각(.zip.part0)뿐이면 그대로 zip으로 읽는다."""
     for p in sorted(Path(root).rglob("*")):
-        if p.is_file() and p.suffix.lower() == suffix:
+        if not p.is_file():
+            continue
+        name = p.name.lower()
+        if name.endswith(suffix) or (suffix == ".zip" and name.endswith(".zip.part0") and zipfile.is_zipfile(p)):
             yield p
 
 
@@ -110,7 +114,7 @@ def label_items(obj) -> list[dict]:
         for a in d.get("attributes", []) if isinstance(d, dict) else []:
             name = a.get("name") if isinstance(a, dict) else None
             if isinstance(name, str) and name.strip():
-                items.append({"word": name.strip(), "start": float(a.get("start", 0.0)), "end": float(a.get("end", 0.0))})
+                items.append({"word": name.strip(), "start": float(a.get("start", d.get("start", 0.0))), "end": float(a.get("end", d.get("end", 0.0)))})
     return sorted(items, key=lambda x: x["start"])
 
 

@@ -183,23 +183,22 @@ class Conversation:
             self._in_seg = True
         if self._in_seg:
             self._seg.append(lm)
-            if segment_mode() == "window":
-                self._seg_at.append(at)
+            self._seg_at.append(at)
 
     def _close_segment(self) -> None:
         """쉬는 시간이 단어 경계를 넘었다. 지금까지의 구간을 인식하러 보낸다."""
-        seg, moving = self._seg, self._moving
-        self._seg, self._moving, self._in_seg = [], 0, False
+        seg, at, moving = self._seg, self._seg_at, self._moving
+        self._seg, self._seg_at, self._moving, self._in_seg = [], [], 0, False
         self._motion.reset()
         if moving >= MIN_SEGMENT_FRAMES:
-            self._word_tasks.append(asyncio.create_task(self._recognize_segment(seg)))
+            self._word_tasks.append(asyncio.create_task(self._recognize_segment(seg, at)))
 
     @staticmethod
-    async def _recognize_segment(seg: list[FrameLandmarks]) -> dict:
-        from model.word_recognizer import recognize_frames
+    async def _recognize_segment(seg: list[FrameLandmarks], at: list[float]) -> dict:
+        from model.word_recognizer import recognize_word
 
         try:
-            return await asyncio.to_thread(recognize_frames, seg)
+            return await asyncio.to_thread(recognize_word, seg, at)
         except Exception as e:  # 기준 동작이 없는 경우 포함. 추측하지 않고 retry로 처리한다
             print(f"단어 인식 실패: {e}")
             return {"status": "retry", "word": None, "confidence": 0.0, "is_question": False}
@@ -242,7 +241,7 @@ class Conversation:
         self._word_tasks = []
         if not results or any(r["status"] != "ok" for r in results):
             return dict(RETRY)  # 한 단어라도 모호하면 추측하지 않는다
-        return {"status": "ok", "is_question": False,
+        return {"status": "ok", "is_question": bool(results[-1].get("is_question")),
                 "words": merge_words([{"word": r["word"], "confidence": r["confidence"]} for r in results])}
 
     def hands_down(self) -> None:
