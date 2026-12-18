@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from model import preprocess as pp
-from model.similarity import SimilarityRecognizer, dtw_distance
+from model.similarity import OTHER, SimilarityRecognizer, dtw_distance
 
 MARGIN_RATIO = 0.95  # 임시 값. 측정으로 정한 값이 아니다.
 
@@ -39,6 +39,8 @@ def load_recordings(root: Path, exclude: set[str], config: dict, seconds: list[f
         try:
             xy, valid, meta = pp.load_capture_npz(path)
             if meta["speaker"] in exclude:
+                continue
+            if "+" in meta["word"]:  # 문장 촬영은 단어 기준 동작이 아니다
                 continue
             items.append((meta["word"], meta["speaker"], pp.preprocess(xy, valid, config)))
             if seconds is not None and meta["fps"] > 0:
@@ -94,7 +96,8 @@ def leave_one_speaker_out(items, max_per_word: int, config: dict) -> dict:
             if best == word:
                 hits += 1
                 per_word[word][0] += 1
-                correct_d.append(d[best])
+                if word != OTHER:  # 여러 동작이 섞인 "기타"로 임계값이 느슨해지지 않게 한다
+                    correct_d.append(d[best])
     if not correct_d:
         raise SystemExit("임계값을 정할 수 없다: 한 명씩 빼고 맞힌 동작이 하나도 없다. 화자와 촬영 수를 늘린다")
     # 한 명씩 빼고 맞힌 동작 중 가장 먼 거리의 1.2배. 처음 보는 화자의 동작이 문턱에서 잘리지 않게 한다.

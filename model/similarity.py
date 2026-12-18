@@ -44,6 +44,9 @@ def rank(distances: dict[str, float]) -> list[tuple[str, float]]:
     return sorted(distances.items(), key=lambda kv: kv[1])
 
 
+OTHER = "기타"  # 시연 단어가 아닌 동작. 기준 동작에는 두지만 결과로 내보내지 않는다
+
+
 class SimilarityRecognizer:
     """templates: {단어: (개수, T, D) 배열}. 한 단어에 기준 동작이 많을수록 응답이 느려진다."""
 
@@ -87,7 +90,7 @@ class SimilarityRecognizer:
         conf = max(0.0, self.conf_threshold + (1 - self.conf_threshold) * (1 - best_d / self.threshold))
         too_far = best_d > self.threshold
         ambiguous = len(ranked) > 1 and best_d / (second_d + 1e-9) > self.margin_ratio
-        if too_far or ambiguous:
+        if too_far or ambiguous or best_w == OTHER:  # "기타"에 가장 가까우면 시연 단어가 아니다
             return retry_result(min(conf, self.conf_threshold - 1e-4))
         return {"status": "ok", "word": best_w, "confidence": round(float(conf), 4), "is_question": False}
 
