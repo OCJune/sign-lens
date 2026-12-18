@@ -21,6 +21,17 @@ from server.confidence import gate_utterance
 from server.sentence import make_sentence
 
 RETRY = {"status": "retry", "words": [], "is_question": False}
+
+
+def merge_words(words: list[dict]) -> list[dict]:
+    """연속으로 같은 단어는 하나로 합친다. 확률은 큰 쪽을 남긴다. 문장화 입력과 화면 표시를 같게 한다."""
+    merged: list[dict] = []
+    for w in words:
+        if merged and merged[-1]["word"] == w["word"]:
+            merged[-1]["confidence"] = max(merged[-1]["confidence"], w["confidence"])
+        else:
+            merged.append(dict(w))
+    return merged
 MIN_SEGMENT_FRAMES = 5  # 움직인 프레임이 이보다 적은 구간은 단어로 보지 않는다(손떨림, 오검출)
 WATCH_INTERVAL = 0.05
 
@@ -232,7 +243,7 @@ class Conversation:
         if not results or any(r["status"] != "ok" for r in results):
             return dict(RETRY)  # 한 단어라도 모호하면 추측하지 않는다
         return {"status": "ok", "is_question": False,
-                "words": [{"word": r["word"], "confidence": r["confidence"]} for r in results]}
+                "words": merge_words([{"word": r["word"], "confidence": r["confidence"]} for r in results])}
 
     def hands_down(self) -> None:
         """손이 내려갔거나 거의 멈췄다. 실제 인식기가 생기면 좌표로 판단해 이 함수를 부른다."""
