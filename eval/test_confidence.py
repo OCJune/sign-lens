@@ -19,10 +19,10 @@ import server.confidence as conf  # noqa: E402
 import server.conversation as convmod  # noqa: E402
 import server.main as srv  # noqa: E402
 
-WORD = lambda c: {"status": "ok", "word": "등록", "confidence": c, "is_question": True}  # noqa: E731
+WORD = lambda c: {"status": "ok", "word": "충전", "confidence": c, "is_question": True}  # noqa: E731
 UTT = lambda *cs: {  # noqa: E731
     "status": "ok",
-    "words": [{"word": w, "confidence": c} for w, c in zip(["서류", "어디"], cs)],
+    "words": [{"word": w, "confidence": c} for w, c in zip(["엘리베이터", "어디"], cs)],
     "is_question": True,
 }
 
@@ -39,11 +39,11 @@ def test_threshold_env():
 
 
 def test_word_gate():
-    assert conf.gate_word(WORD(0.91))["word"] == "등록"
-    assert conf.gate_word(WORD(0.7))["word"] == "등록"  # 기준값과 같으면 통과
+    assert conf.gate_word(WORD(0.91))["word"] == "충전"
+    assert conf.gate_word(WORD(0.7))["word"] == "충전"  # 기준값과 같으면 통과
     low = conf.gate_word(WORD(0.69))
     assert low["status"] == "retry" and low["word"] is None and low["confidence"] == 0.69
-    assert conf.gate_word({"status": "ok", "word": "등록", "is_question": True})["status"] == "retry"  # 확률 없음
+    assert conf.gate_word({"status": "ok", "word": "충전", "is_question": True})["status"] == "retry"  # 확률 없음
     retry = {"status": "retry", "word": None, "confidence": 0.2, "is_question": False}
     assert conf.gate_word(retry) == retry
 

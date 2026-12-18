@@ -78,8 +78,8 @@ def test_two_sentence_conversation():
         send(phone, type="mock_hands_down")
         u = recv(tab, "utterance")
         assert u == {"type": "utterance", "id": 1, "status": "ok", "is_question": True,
-                     "words": [{"word": w, "confidence": 0.8} for w in ["장애인", "등록", "방법"]]}, u
-        assert recv(tab, "sentence")["sentence"] == "장애인 등록은 어떻게 하나요?"
+                     "words": [{"word": w, "confidence": 0.8} for w in ["교통카드", "충전", "방법"]]}, u
+        assert recv(tab, "sentence")["sentence"] == "교통카드 충전 방법을 알고 싶어요."
         assert recv(tab, "state")["state"] == "confirming"
 
         # 확인 중에는 수어를 인식하지 않는다 (확인 버튼으로 뻗는 손)
@@ -100,14 +100,14 @@ def test_two_sentence_conversation():
         frames(phone)
         send(phone, type="mock_hands_down")
         u = recv(tab, "utterance")
-        assert u["id"] == 2 and [w["word"] for w in u["words"]] == ["서류", "어디"], u
-        assert recv(tab, "sentence")["sentence"] == "서류는 어디에서 받나요?"
+        assert u["id"] == 2 and [w["word"] for w in u["words"]] == ["엘리베이터", "어디"], u
+        assert recv(tab, "sentence")["sentence"] == "엘리베이터는 어디에 있나요?"
         assert recv(tab, "state")["state"] == "confirming"
         send(tab, type="again")
         assert recv(tab, "state")["state"] == "signing"
         send(tab, type="conversation_end")
         assert recv(tab, "state")["state"] == "idle"
-    assert sentence_calls == [["장애인", "등록", "방법"], ["서류", "어디"]], sentence_calls
+    assert sentence_calls == [["교통카드", "충전", "방법"], ["엘리베이터", "어디"]], sentence_calls
 
 
 def test_retry_then_manual_sentence_end():
