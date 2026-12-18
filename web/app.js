@@ -3,6 +3,15 @@ const $ = (id) => document.getElementById(id);
 let words = [];
 let isQuestion = false;
 let sentence = "";
+let mode = "word"; // word | conversation (서버 설정에서 받는다)
+let convState = "idle";
+const CONV_LABELS = {
+  idle: "대화를 시작해 주세요",
+  signing: "수어를 보고 있어요",
+  confirming: "맞는지 확인해 주세요",
+  speaking: "직원에게 말하고 있어요",
+  reply: "직원이 말하고 있어요",
+};
 
 function reset() {
   words = [];
@@ -16,9 +25,45 @@ function reset() {
 }
 
 const events = new WebSocket(`${proto}//${location.host}/ws/events`);
+const signal = (type) => events.readyState === WebSocket.OPEN && events.send(JSON.stringify({ type }));
+
+// 직원 음성 인식이 연결되면 이 값을 보고 켜고 끈다. 음성 출력 중에는 반드시 멈춘다.
+let staffListening = false;
+function setStaffListening(on) {
+  staffListening = on;
+  $("listening").textContent = on ? "직원 음성 인식: 켜짐" : "직원 음성 인식: 멈춤";
+}
+
+function renderConv() {
+  $("state").textContent = CONV_LABELS[convState];
+  $("conv-start").hidden = convState !== "idle";
+  $("conv-end").hidden = convState === "idle";
+  $("confirm").hidden = convState !== "confirming";
+  $("again").hidden = convState !== "confirming";
+  $("reply-done").hidden = convState !== "reply";
+  $("done").hidden = true;
+  setStaffListening(convState === "idle" || convState === "signing" || convState === "reply");
+}
+
 events.onmessage = (e) => {
   const msg = JSON.parse(e.data);
-  if (msg.type === "word") {
+  if (msg.type === "state") {
+    mode = "conversation";
+    // 대화 모드. 수어 중으로 돌아올 때(다시, 답변 끝, 대화 시작) 이전 문장을 지운다.
+    if (msg.state === "signing" && convState !== "signing") reset();
+    convState = msg.state;
+    $("rec").dataset.on = msg.recognizing ? "1" : "0";
+    $("rec").textContent = msg.recognizing ? "● 촬영 중 · 수어를 보고 있어요" : "● 수어를 보지 않아요";
+    renderConv();
+  } else if (msg.type === "utterance") {
+    if (msg.status === "ok") {
+      $("notice").textContent = "";
+      $("words").textContent = msg.words.map((w) => w.word).join(" + ");
+    } else {
+      $("words").textContent = "";
+      $("notice").textContent = "다시 표현해 주세요";
+    }
+  } else if (msg.type === "word") {
     if (msg.status === "ok") {
       words.push(msg.word);
       isQuestion = isQuestion || msg.is_question;
@@ -30,8 +75,10 @@ events.onmessage = (e) => {
   } else if (msg.type === "sentence") {
     sentence = msg.sentence;
     $("sentence").textContent = sentence;
-    $("confirm").hidden = false;
-    $("again").hidden = false;
+    if (mode === "word") {
+      $("confirm").hidden = false;
+      $("again").hidden = false;
+    }
   }
 };
 
@@ -48,14 +95,40 @@ $("done").onclick = () => {
 $("confirm").onclick = () => {
   const u = new SpeechSynthesisUtterance(sentence);
   u.lang = "ko-KR";
+  if (mode === "conversation") {
+    signal("confirm"); // 서버가 수어 인식을 멈춘다
+    setStaffListening(false); // 스피커 소리가 자막으로 잡히지 않게 한다
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      signal("speak_done");
+    };
+    u.onend = finish;
+    u.onerror = finish;
+    setTimeout(finish, 15000); // 음성 종료 신호가 오지 않아도 화면이 멈추지 않게 한다
+  }
   speechSynthesis.speak(u);
 };
-$("again").onclick = reset;
+$("again").onclick = () => {
+  if (mode === "conversation") signal("again");
+  else reset();
+};
+$("conv-start").onclick = () => signal("conversation_start");
+$("conv-end").onclick = () => signal("conversation_end");
+$("reply-done").onclick = () => signal("reply_done");
 
 // 임시 입력: 스마트폰 없이 같은 통로(/ws/capture)로 단어 구간을 보낸다.
 fetch("/api/config").then((r) => r.json()).then((cfg) => {
+  if (cfg.mode === "conversation") {
+    mode = "conversation";
+    $("conv-head").hidden = false;
+    $("done").hidden = true;
+    renderConv();
+  }
   if (!cfg.mock) return;
-  $("mock").hidden = false;
+  const conversation = mode === "conversation";
+  $(conversation ? "mock-conv" : "mock").hidden = false;
   const cap = new WebSocket(`${proto}//${location.host}/ws/capture`);
   const send = (extra) => {
     cap.send(JSON.stringify({ type: "word_start" }));
@@ -63,4 +136,9 @@ fetch("/api/config").then((r) => r.json()).then((cfg) => {
   };
   $("mock-word").onclick = () => send({});
   $("mock-retry").onclick = () => send({ mock_retry: true });
+  // 대화 모드: 영상이 아닌 더미 바이트를 프레임 대신 보낸다
+  const cs = (m) => cap.send(JSON.stringify(m));
+  $("mock-frames").onclick = () => { for (let i = 0; i < 5; i++) cap.send(new Uint8Array([0xff, 0xd8, 0xff, 0xd9])); };
+  $("mock-down").onclick = () => cs({ type: "mock_hands_down" });
+  $("mock-conv-retry").onclick = () => cs({ type: "sentence_end", mock_retry: true });
 });

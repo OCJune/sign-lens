@@ -10,21 +10,39 @@
   #words { font-size: 2rem; min-height: 3rem; }
   #sentence { font-size: 2.5rem; font-weight: bold; min-height: 4rem; }
   #notice { font-size: 2rem; color: #b00; min-height: 2.5rem; }
+  #rec { font-size: 1.5rem; font-weight: bold; padding: 6px 10px; border-radius: 8px; background: #eee; display: inline-block; }
+  #rec[data-on="1"] { background: #c62828; color: #fff; }
+  #state { font-size: 2rem; font-weight: bold; min-height: 3rem; }
+  #listening { font-size: 1.2rem; color: #555; }
   #mock { border-top: 1px dashed #999; margin-top: 24px; padding-top: 8px; }
 </style>
 </head>
 <body>
+  <div id="conv-head" hidden>
+    <div id="rec" role="status" data-on="0">카메라 꺼짐</div>
+    <div id="state" role="status">대화를 시작해 주세요</div>
+    <div id="listening">직원 음성 인식: 멈춤</div>
+    <button id="conv-start">대화 시작</button>
+    <button id="conv-end" hidden>대화 끝</button>
+  </div>
   <div id="words"></div>
   <div id="notice"></div>
   <button id="done">입력 완료</button>
   <div id="sentence"></div>
   <button id="confirm" hidden>확인</button>
   <button id="again" hidden>다시</button>
+  <button id="reply-done" hidden>답변 끝</button>
 
   <div id="mock" hidden>
     <div>임시 입력 (SIGNLENS_MOCK=1)</div>
     <button id="mock-word">단어 입력</button>
     <button id="mock-retry">불분명한 동작</button>
+  </div>
+  <div id="mock-conv" hidden>
+    <div>임시 입력 (SIGNLENS_MOCK=1, 대화 모드)</div>
+    <button id="mock-frames">임시 수어 입력</button>
+    <button id="mock-down">손 내림</button>
+    <button id="mock-conv-retry">불분명한 동작</button>
   </div>
 <script src="app.js"></script>
 </body>
