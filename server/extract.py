@@ -80,6 +80,15 @@ class FrameExtractor:
         coords, self.coords = self.coords, []
         return [lm for lm, _ in coords]
 
+    async def flush_timed(self, timeout: float = 3.0) -> list[tuple[FrameLandmarks, float]]:
+        """flush와 같지만 (좌표, 도착 시각) 쌍을 돌려준다. 시각은 시간 재표본화에 쓴다."""
+        try:
+            await asyncio.wait_for(self._idle.wait(), timeout)
+        except asyncio.TimeoutError:
+            pass
+        coords, self.coords = self.coords, []
+        return coords
+
     def idle(self) -> bool:
         """밀린 프레임이 없고 변환 중인 프레임도 없다."""
         return self._idle.is_set()

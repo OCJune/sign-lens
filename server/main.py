@@ -56,7 +56,7 @@ RETRY_WORD = {"status": "retry", "word": None, "confidence": 0.0, "is_question":
 
 
 def warm_up() -> None:
-    from model.word_recognizer import get_recognizer
+    from model.word_recognizer import get_recognizer, preload_sign_model
     from server.record import get_extractor
 
     try:
@@ -64,14 +64,18 @@ def warm_up() -> None:
         get_recognizer()
     except Exception as e:  # 모델이나 기준 동작이 없어도 서버는 뜬다. 인식 때 retry로 알린다
         print(f"실제 인식 준비 실패: {e}")
+    preload_sign_model()  # SIGNLENS_RECOGNIZER가 model/ensemble일 때만 읽는다
 
 
 async def recognize_real(coords: list) -> dict:
-    """실제 단어 인식. 기준 동작이 없거나 오류면 추측하지 않고 retry."""
-    from model.word_recognizer import recognize_frames
+    """실제 단어 인식. coords는 (좌표, 도착 시각) 쌍의 목록이다.
+    기준 동작이나 모델이 없거나 오류면 추측하지 않고 retry."""
+    from model.word_recognizer import recognize_word
 
+    frames = [lm for lm, _ in coords]
+    times = [at for _, at in coords]
     try:
-        return await asyncio.to_thread(recognize_frames, coords)
+        return await asyncio.to_thread(recognize_word, frames, times)
     except Exception as e:
         print(f"단어 인식 실패: {e}")
         return dict(RETRY_WORD)
@@ -185,7 +189,7 @@ async def capture(ws: WebSocket) -> None:
                 was_in_word, in_word = in_word, False
                 if was_in_word and frames > 0:
                     if extractor:
-                        result = gate_word(await recognize_real(await extractor.flush()))
+                        result = gate_word(await recognize_real(await extractor.flush_timed()))
                     else:
                         result = gate_word(recognize(frames, force_retry=bool(data.get("mock_retry"))))
                 else:
