@@ -1,3 +1,4 @@
 # 좌표 추출과 학습용. 서버 실행에는 필요 없다.
 numpy
 mediapipe
+Pillow

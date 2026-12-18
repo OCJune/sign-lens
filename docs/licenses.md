@@ -13,5 +13,6 @@
 | NumPy 2.5.5 | 좌표 배열(model) | BSD-3-Clause 등 | pip 패키지 메타데이터 |
 | MediaPipe 사전학습 모델(hand_landmarker, pose_landmarker_lite, face_landmarker) | 좌표 추출(model) | (확인 후 기입) | 미확인 |
 | pytest | 테스트(model) | (확인 후 기입) | 미확인 |
+| Pillow 13.0.0 | JPEG 디코딩(model, 좌표 전용 촬영) | MIT-CMU | pip 패키지 메타데이터 |
 
 데이터: AI 허브 「수어 영상」. 한국지능정보사회진흥원의 사업 결과이다.
