@@ -10,3 +10,4 @@ AI로 작성한 범위를 한 줄씩 남긴다.
 - 확인 버튼 음성 출력과 낮은 확률 처리(server/confidence.py, server/main.py, server/conversation.py, web/app.js, eval/test_confidence.py, eval/test_confirm.js, #9): Claude Code로 작성, 담당자 확인 전
 - 음성 출력 보강(중복 재생 막기, 한국어 음성 선택, 실패 안내: web/app.js, eval/test_confirm.js, #9): Claude Code로 작성, 담당자 확인 전
 - 직원 음성 자막(web/caption.js, web/app.js, web/index.html, eval/test_caption.js, docs/speech-check.md, #4): Claude Code로 작성, 담당자 확인 전
+- Gemini 요청 기한 하한과 기본 모델 변경, 단어 모드 음성 출력 중 자막 멈춤(server/sentence.py, web/app.js, eval/test_sentence.py, eval/test_confirm.js, #4): Claude Code로 작성, 담당자 확인 전
