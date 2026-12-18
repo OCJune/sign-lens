@@ -292,6 +292,10 @@ class Conversation:
             sentence = await make_sentence(words, result["is_question"])
             if epoch != self._epoch:
                 return  # 기다리는 동안 대화가 끝났다. 늦게 온 문장은 버린다
+            if sentence.get("retry"):
+                # LLM이 뜻을 정할 수 없다고 했다. 단어를 이어 붙이지 않고 기존 retry로 다시 입력을 받는다
+                await self.emit({"type": "utterance", "id": uid, **RETRY})
+                return
             await self.emit({"type": "sentence", "id": uid, **sentence})
             await self._set_state("confirming")
         finally:

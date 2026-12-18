@@ -304,6 +304,28 @@ def test_conversation_end_during_llm_wait_drops_late_sentence():
     assert "confirming" not in states, states
 
 
+def test_llm_need_retry_asks_again_and_stays_signing():
+    fresh()
+    real = convmod.make_sentence
+
+    async def retry(w, q):
+        sentence_calls.append(list(w))
+        return {"sentence": "", "source": "llm", "retry": True}
+
+    convmod.make_sentence = retry
+    try:
+        with TestClient(srv.app) as c, c.websocket_connect("/ws/events") as tab, c.websocket_connect("/ws/capture") as phone:
+            start(tab)
+            frames(phone)
+            send(phone, type="mock_hands_down")
+            assert recv(tab, "utterance")["status"] == "ok"
+            u = recv(tab, "utterance")  # 단어를 이어 붙인 문장 대신 기존 retry 형식
+            assert u == {"type": "utterance", "id": 1, "status": "retry", "words": [], "is_question": False}, u
+            assert srv.conv.state == "signing" and not srv.conv._busy
+    finally:
+        convmod.make_sentence = real
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

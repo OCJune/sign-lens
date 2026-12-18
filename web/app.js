@@ -114,7 +114,16 @@ $("done").onclick = () => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ words, is_question: isQuestion }),
-  });
+  })
+    .then((res) => res.json())
+    .then((res) => {
+      // 문장을 만들 수 없다는 답이면 단어를 비우고 처음부터 다시 입력받는다
+      if (res.status === "retry") {
+        reset();
+        $("notice").textContent = "다시 표현해 주세요";
+      }
+    })
+    .catch(() => {});
 };
 
 // 음성 목록에서 한국어 음성을 고른다. 기기 안에서 내는 음성(localService)을 먼저 쓴다.

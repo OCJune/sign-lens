@@ -93,6 +93,10 @@ async def sentence(req: SentenceRequest) -> dict:
         # 단어가 없으면 LLM이 내용을 지어낼 수 있으므로 문장화하지 않는다
         raise HTTPException(status_code=400, detail="words가 비어 있습니다")
     result = await make_sentence(req.words, req.is_question)
+    if result.get("retry"):
+        # LLM이 뜻을 정할 수 없다고 했다. 기존 단어 retry 형식으로 다시 입력을 요청한다
+        await broadcast({"type": "word", **RETRY_WORD})
+        return dict(RETRY_WORD)
     await broadcast({"type": "sentence", **result})
     return result
 
