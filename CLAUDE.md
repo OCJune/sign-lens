@@ -55,7 +55,7 @@
 
 - LLM은 문장마다 한 번만 호출한다. 대화 모드는 문장이 끝난 직후, 단어 모드는 입력 완료 뒤에 부른다. 프롬프트에 "입력에 없는 내용은 덧붙이지 않는다"를 넣는다.
 - LLM이 오류를 내거나 늦으면 미리 준비한 문장 틀로 대신한다. 화면이 멈추면 안 된다.
-- LLM은 Google Gemini API다. 키는 `GEMINI_API_KEY`, 모델 이름은 `LLM_MODEL`(기본 `gemini-3.1-flash-lite`), 응답을 기다리는 시간은 `LLM_TIMEOUT_SEC`(기본 2초)로 서버 환경변수에서만 읽는다. Gemini API는 10초 미만의 요청 기한을 거부하므로 HTTP 기한은 최소 10초로 두고, 2초 제한은 서버의 대기 시간 제한으로 지킨다. 키가 없으면 문장 틀만 쓴다. LLM은 `{sentence, used_words, need_retry}` JSON으로 답하게 하고, JSON이 아니거나 입력에 없는 단어를 썼거나 `need_retry`가 true이면 문장 틀로 대신한다. 서버는 시작할 때 클라이언트를 미리 만들어 첫 호출 지연을 줄인다.
+- LLM은 Google Gemini API다. 키는 `GEMINI_API_KEY`, 모델 이름은 `LLM_MODEL`(기본 `gemini-3.1-flash-lite`), 응답을 기다리는 시간은 `LLM_TIMEOUT_SEC`(기본 2초)로 서버 환경변수에서만 읽는다. Gemini API는 10초 미만의 요청 기한을 거부하므로 HTTP 기한은 최소 10초로 두고, 2초 제한은 서버의 대기 시간 제한으로 지킨다. 키가 없으면 문장 틀만 쓴다. LLM은 `{sentence, used_words, need_retry}` JSON으로 답하게 한다. JSON이 아니거나, 입력에 없는 단어를 썼거나, 입력 단어를 `used_words`에서 빠뜨렸으면 문장 틀로 대신한다. `need_retry`가 true이면 단어를 이어 붙인 문장 틀 대신 기존 retry 형식(단어 모드는 `word`, 대화 모드는 `utterance`의 `retry`)으로 "다시 표현해 주세요"를 띄운다. 서버는 시작할 때 클라이언트를 미리 만들어 첫 호출 지연을 줄인다.
 - 의문문 여부는 눈썹과 고개의 움직임으로 판단하는 것이 목표다. 아직 없어서 실제 인식(`SIGNLENS_MOCK=0`) 결과의 `is_question`은 항상 `false`다.
 
 ## 폴더와 담당
