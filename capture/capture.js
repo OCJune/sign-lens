@@ -3,33 +3,60 @@ const proto = location.protocol === "https:" ? "wss:" : "ws:";
 const ws = new WebSocket(`${proto}//${location.host}/ws/capture`);
 const cam = document.getElementById("cam");
 const cv = document.getElementById("cv");
+const FPS = 15;
+const MAX_BUFFERED = 1_000_000; // 전송이 밀리면 프레임을 건너뛴다
 let timer = null;
+let cameraReady = false;
+
+function setResult(text) {
+  document.getElementById("result").textContent = text;
+}
 
 ws.onmessage = (e) => {
   const r = JSON.parse(e.data);
-  document.getElementById("result").textContent =
-    r.status === "ok" ? r.word : "다시 표현해 주세요";
+  setResult(r.status === "ok" ? r.word : "다시 표현해 주세요");
+};
+
+ws.onclose = () => {
+  stopSending();
+  document.getElementById("start").disabled = true;
+  document.getElementById("end").disabled = true;
+  setResult("서버와 연결이 끊겼어요. 화면을 새로 열어 주세요.");
 };
 
 navigator.mediaDevices
   .getUserMedia({ video: { facingMode: "user" }, audio: false })
-  .then((stream) => { cam.srcObject = stream; });
+  .then((stream) => {
+    cam.srcObject = stream;
+    cameraReady = true;
+  })
+  .catch(() => setResult("카메라를 켤 수 없어요. 카메라 권한을 허용해 주세요."));
+
+function sendFrame() {
+  if (ws.readyState !== WebSocket.OPEN || !cam.videoWidth) return;
+  if (ws.bufferedAmount > MAX_BUFFERED) return;
+  cv.width = cam.videoWidth;
+  cv.height = cam.videoHeight;
+  cv.getContext("2d").drawImage(cam, 0, 0);
+  cv.toBlob((b) => b && ws.readyState === WebSocket.OPEN && ws.send(b), "image/jpeg", 0.7);
+}
+
+function stopSending() {
+  clearInterval(timer);
+  timer = null;
+}
 
 document.getElementById("start").onclick = () => {
+  if (!cameraReady || ws.readyState !== WebSocket.OPEN) return;
   document.getElementById("start").disabled = true;
   document.getElementById("end").disabled = false;
   ws.send(JSON.stringify({ type: "word_start" }));
-  timer = setInterval(() => {
-    cv.width = cam.videoWidth;
-    cv.height = cam.videoHeight;
-    cv.getContext("2d").drawImage(cam, 0, 0);
-    cv.toBlob((b) => b && ws.send(b), "image/jpeg", 0.7);
-  }, 1000 / 15);
+  timer = setInterval(sendFrame, 1000 / FPS);
 };
 
 document.getElementById("end").onclick = () => {
-  clearInterval(timer);
-  ws.send(JSON.stringify({ type: "word_end" }));
+  stopSending();
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "word_end" }));
   document.getElementById("start").disabled = false;
   document.getElementById("end").disabled = true;
 };
