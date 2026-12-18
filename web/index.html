@@ -14,6 +14,9 @@
   #rec[data-on="1"] { background: #c62828; color: #fff; }
   #state { font-size: 2rem; font-weight: bold; min-height: 3rem; }
   #listening { font-size: 1.2rem; color: #555; }
+  #caption { margin: 16px 0; padding: 16px; min-height: 8rem; border: 3px solid #222; border-radius: 12px; font-size: 4rem; line-height: 1.3; font-weight: bold; word-break: keep-all; }
+  #caption-interim { color: #888; font-weight: normal; }
+  #caption-status { font-size: 1.2rem; color: #555; min-height: 1.5rem; }
   #mock { border-top: 1px dashed #999; margin-top: 24px; padding-top: 8px; }
 </style>
 </head>
@@ -25,6 +28,8 @@
     <button id="conv-start">대화 시작</button>
     <button id="conv-end" hidden>대화 끝</button>
   </div>
+  <div id="caption" role="log" aria-live="polite" aria-label="직원 말 자막"><span id="caption-final"></span> <span id="caption-interim"></span></div>
+  <div id="caption-status"></div>
   <div id="words"></div>
   <div id="notice"></div>
   <button id="done">입력 완료</button>
@@ -44,6 +49,7 @@
     <button id="mock-down">손 내림</button>
     <button id="mock-conv-retry">불분명한 동작</button>
   </div>
+<script src="caption.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

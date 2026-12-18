@@ -14,6 +14,7 @@ const CONV_LABELS = {
 };
 
 function reset() {
+  caption.clear();
   words = [];
   isQuestion = false;
   sentence = "";
@@ -24,6 +25,28 @@ function reset() {
   $("again").hidden = true;
 }
 
+// 직원 음성 자막. 음성과 인식 결과는 화면에만 쓰고 서버로 보내지 않는다.
+const caption = createCaption({
+  Recognition: window.SpeechRecognition || window.webkitSpeechRecognition,
+  onRender: (done, interim) => {
+    $("caption-final").textContent = done.text;
+    $("caption-interim").textContent = interim.text;
+  },
+  onStatus: (text) => ($("caption-status").textContent = text),
+});
+const ON_DEVICE_TEXT = {
+  available: "기기 내 음성 인식을 쓰고 있어요",
+  downloadable: "기기 내 음성 인식 모델을 내려받으면 쓸 수 있어요. 지금은 외부 서버로 인식해요. 가상의 대본만 말해 주세요",
+  downloading: "기기 내 음성 인식 모델을 내려받는 중이에요. 지금은 외부 서버로 인식해요. 가상의 대본만 말해 주세요",
+  unavailable: "기기 내 인식이 안 돼요. 외부 서버로 인식하니 가상의 대본만 말해 주세요",
+  unknown: "기기 내 인식 여부를 알 수 없어요. 가상의 대본만 말해 주세요",
+  unsupported: "이 브라우저는 음성 인식을 지원하지 않아요. Chrome을 써 주세요",
+};
+caption.checkOnDevice().then((result) => {
+  console.log("[자막] 기기 내 인식 확인 결과:", result, navigator.userAgent);
+  $("caption-status").textContent = ON_DEVICE_TEXT[result] || ON_DEVICE_TEXT.unknown;
+});
+
 const events = new WebSocket(`${proto}//${location.host}/ws/events`);
 const signal = (type) => events.readyState === WebSocket.OPEN && events.send(JSON.stringify({ type }));
 
@@ -31,6 +54,8 @@ const signal = (type) => events.readyState === WebSocket.OPEN && events.send(JSO
 let staffListening = false;
 function setStaffListening(on) {
   staffListening = on;
+  if (on) caption.start();
+  else caption.stop(); // 음성 출력 중에는 스피커 소리가 자막으로 잡히지 않게 끈다
   $("listening").textContent = on ? "직원 음성 인식: 켜짐" : "직원 음성 인식: 멈춤";
 }
 
@@ -51,6 +76,7 @@ events.onmessage = (e) => {
     mode = "conversation";
     // 대화 모드. 수어 중으로 돌아올 때(다시, 답변 끝, 대화 시작) 이전 문장을 지운다.
     if (msg.state === "signing" && convState !== "signing") reset();
+    if (msg.state === "reply" && convState !== "reply") caption.clear(); // 직원 답변은 새 자막으로 시작한다
     convState = msg.state;
     $("rec").dataset.on = msg.recognizing ? "1" : "0";
     $("rec").textContent = msg.recognizing ? "● 촬영 중 · 수어를 보고 있어요" : "● 수어를 보지 않아요";
@@ -120,6 +146,7 @@ $("reply-done").onclick = () => signal("reply_done");
 
 // 임시 입력: 스마트폰 없이 같은 통로(/ws/capture)로 단어 구간을 보낸다.
 fetch("/api/config").then((r) => r.json()).then((cfg) => {
+  if (cfg.mode !== "conversation") caption.start(); // 단어 모드는 항상 켠다
   if (cfg.mode === "conversation") {
     mode = "conversation";
     $("conv-head").hidden = false;
