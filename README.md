@@ -16,7 +16,7 @@
 
 ```
 농인 → 직원
-스마트폰 촬영 → 좌표 추출 → 단어 인식 → LLM 문장화 → 태블릿에서 확인 → 음성 출력
+스마트폰 촬영 → 좌표 추출 → 단어 인식 → LLM 문장화(문장마다 1회) → 태블릿에서 확인 → 음성 출력
 
 직원 → 농인
 음성 인식 → 태블릿 자막
@@ -26,7 +26,7 @@
 
 - **장면**: 장애인 등록 문의
 - **단어**: 장애인, 등록, 방법, 서류, 어디 (최대 10개)
-- **입력 방식**: 버튼을 눌러 한 단어씩 입력
+- **입력 방식**: `SIGNLENS_INPUT_MODE=conversation`은 대화의 시작과 끝에만 버튼을 누르고 문장은 자동으로 나눕니다. `word`(기본값)는 버튼을 눌러 한 단어씩 입력합니다.
 
 ### 개발 환경
 
@@ -40,6 +40,7 @@ python -m server
 
 - 태블릿: `https://노트북IP:8443/`, 스마트폰 촬영: `https://노트북IP:8443/capture/`
 - 모델 없이도 `SIGNLENS_MOCK=1`(기본값)로 단어 → 문장 → 확인 → 음성 흐름이 동작합니다.
+- `SIGNLENS_INPUT_MODE=conversation`으로 실행하면 대화 모드가 켜집니다. `.env.example`의 `SIGNLENS_SENTENCE_PAUSE`(문장 끝 판단 시간)와 `SIGNLENS_MAX_SENTENCE`(한 문장 최대 길이)로 조절합니다.
 - 흐름 확인: `pip install -r eval/requirements.txt` 후 `python eval/smoke.py`
 
 #### 같은 와이파이에서 HTTPS 열기
