@@ -91,24 +91,53 @@ $("done").onclick = () => {
   });
 };
 
+// 음성 목록에서 한국어 음성을 고른다. 기기 안에서 내는 음성(localService)을 먼저 쓴다.
+const SPEECH_FAIL = "음성을 낼 수 없어요. 화면의 문장을 직원에게 보여 주세요";
+let koVoice = null; // 고른 한국어 음성. 없으면 브라우저가 고르게 둔다
+let hasVoices = false; // 음성 목록이 비어 있지 않은가
+function pickVoice() {
+  const list = speechSynthesis.getVoices() || [];
+  hasVoices = list.length > 0;
+  const ko = list.filter((v) => String(v.lang || "").toLowerCase().startsWith("ko"));
+  koVoice = ko.find((v) => v.localService) || ko[0] || null;
+}
+if (typeof speechSynthesis !== "undefined") {
+  pickVoice();
+  speechSynthesis.addEventListener("voiceschanged", pickVoice); // 목록은 나중에 채워질 수 있다
+}
+
 // 음성은 확인 버튼 클릭 안에서만 낸다. 다른 경로로 자동 재생하지 않는다.
+let speaking = false; // 재생 중이면 다시 눌러도 아무것도 하지 않는다
 $("confirm").onclick = () => {
   if (!sentence) return; // 읽을 문장이 없으면 음성을 내지 않는다
-  const u = new SpeechSynthesisUtterance(sentence);
-  u.lang = "ko-KR";
+  if (speaking) return;
+  speaking = true;
+  $("confirm").disabled = true;
   if (mode === "conversation") {
     signal("confirm"); // 서버가 수어 인식을 멈춘다
     setStaffListening(false); // 스피커 소리가 자막으로 잡히지 않게 한다
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      signal("speak_done");
-    };
-    u.onend = finish;
-    u.onerror = finish;
-    setTimeout(finish, 15000); // 음성 종료 신호가 오지 않아도 화면이 멈추지 않게 한다
   }
+  // 끝남, 오류, 15초 중 먼저 오는 것으로 재생 중 상태를 한 번만 푼다
+  let done = false;
+  let timer = 0;
+  const finish = (failed) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    speaking = false;
+    $("confirm").disabled = false;
+    if (failed) $("notice").textContent = SPEECH_FAIL;
+    if (mode === "conversation") signal("speak_done");
+  };
+  if (typeof speechSynthesis === "undefined") return finish(true);
+  const u = new SpeechSynthesisUtterance(sentence);
+  u.lang = "ko-KR";
+  if (koVoice) u.voice = koVoice;
+  else if (hasVoices) $("notice").textContent = SPEECH_FAIL; // 한국어 음성이 없다. 그래도 시도한다
+  u.onend = () => finish(false);
+  u.onerror = () => finish(true);
+  timer = setTimeout(() => finish(false), 15000); // 음성 종료 신호가 오지 않아도 화면이 멈추지 않게 한다
+  speechSynthesis.cancel(); // 이전 재생을 비운다
   speechSynthesis.speak(u);
 };
 $("again").onclick = () => {
