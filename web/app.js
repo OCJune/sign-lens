@@ -139,10 +139,8 @@ $("confirm").onclick = () => {
   if (speaking) return;
   speaking = true;
   $("confirm").disabled = true;
-  if (mode === "conversation") {
-    signal("confirm"); // 서버가 수어 인식을 멈춘다
-    setStaffListening(false); // 스피커 소리가 자막으로 잡히지 않게 한다
-  }
+  setStaffListening(false); // 스피커 소리가 자막으로 잡히지 않게 한다. 두 모드 모두 멈춘다
+  if (mode === "conversation") signal("confirm"); // 서버가 수어 인식을 멈춘다
   // 끝남, 오류, 15초 중 먼저 오는 것으로 재생 중 상태를 한 번만 푼다
   let done = false;
   let timer = 0;
@@ -154,6 +152,7 @@ $("confirm").onclick = () => {
     $("confirm").disabled = false;
     if (failed) $("notice").textContent = SPEECH_FAIL;
     if (mode === "conversation") signal("speak_done");
+    else setStaffListening(true); // 단어 모드는 재생이 끝나면 다시 켠다
   };
   if (typeof speechSynthesis === "undefined") return finish(true);
   const u = new SpeechSynthesisUtterance(sentence);
@@ -176,7 +175,7 @@ $("reply-done").onclick = () => signal("reply_done");
 
 // 임시 입력: 스마트폰 없이 같은 통로(/ws/capture)로 단어 구간을 보낸다.
 fetch("/api/config").then((r) => r.json()).then((cfg) => {
-  if (cfg.mode !== "conversation") caption.start(); // 단어 모드는 항상 켠다
+  if (cfg.mode !== "conversation") setStaffListening(true); // 단어 모드는 항상 켠다
   if (cfg.mode === "conversation") {
     mode = "conversation";
     $("conv-head").hidden = false;
