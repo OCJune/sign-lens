@@ -208,6 +208,7 @@ pip install -r eval/requirements.txt       # 평가 도구
 python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
 python -m model.build_templates --exclude-speaker s04   # data/capture에서 기준 동작 생성(models/templates/)
 python eval/evaluate_real.py --speaker s04              # 평가용 화자 정확도, WER, 응답 시간(촬영 좌표 필요)
+python -m pytest model server                           # 좌표, 인식, 비수지, 촬영 저장 테스트(model/requirements.txt, pytest, httpx 필요)
 ```
 
 - 대화 모드는 `.env`에 `SIGNLENS_INPUT_MODE=conversation`을 쓰고 `python -m server`로 실행한다. PowerShell에서는 `변수=값 명령` 형식이 되지 않는다.
