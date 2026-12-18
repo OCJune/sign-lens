@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignLens 좌표 촬영</title>
+<style>
+  body { font-family: sans-serif; margin: 12px; }
+  video { width: 100%; max-width: 480px; }
+  video.mirror { transform: scaleX(-1); }
+  label { display: block; margin: 8px 4px; font-size: 1.2rem; }
+  select, input[type="text"] { font-size: 1.3rem; padding: 6px; }
+  #rec { font-size: 1.2rem; font-weight: bold; margin: 8px 4px; padding: 6px 8px; border-radius: 8px; background: #eee; }
+  #rec[data-on="1"] { background: #c62828; color: #fff; }
+  #status { font-size: 1.4rem; font-weight: bold; margin: 8px 4px; padding: 8px; border-radius: 8px; background: #eee; }
+  #status[data-state="hands"] { background: #2e7d32; color: #fff; }
+  #status[data-state="nohands"] { background: #f9a825; }
+  #status[data-state="error"] { background: #c62828; color: #fff; }
+  button { font-size: 1.5rem; padding: 12px 20px; margin: 4px; }
+  #saved { margin: 8px 4px; font-size: 1.1rem; }
+</style>
+</head>
+<body>
+  <div id="rec" role="status" data-on="0">카메라 꺼짐</div>
+  <video id="cam" autoplay playsinline muted></video>
+  <canvas id="cv" hidden></canvas>
+
+  <label>단어
+    <select id="word"></select>
+  </label>
+  <label>화자 코드 (이름 대신 s01처럼)
+    <input id="speaker" type="text" value="s01" maxlength="4" autocomplete="off">
+  </label>
+  <label><input id="question" type="checkbox"> 의문 표정으로 촬영</label>
+  <label><input id="mirror" type="checkbox"> 좌우 반전해서 보내요 (켜면 화면도 거울처럼 보여요)</label>
+
+  <div id="status" role="status" data-state="idle">대기 중</div>
+  <div>
+    <button id="start">촬영 시작</button>
+    <button id="stop" disabled>촬영 끝</button>
+    <button id="cancel" disabled>취소</button>
+  </div>
+  <div id="saved"></div>
+<script src="record.js"></script>
+</body>
+</html>
