@@ -215,6 +215,7 @@ pip install -r eval/requirements.txt       # 평가 도구
 python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
 python eval/test_conversation.py            # 대화 모드(문장 2개, 다시, 수동 문장 끝, 15초 제한)와 단어 모드 확인
 SIGNLENS_INPUT_MODE=conversation python -m server   # 대화 모드로 서버 실행
+node eval/test_caption.js                  # 직원 음성 자막 로직 확인(가짜 인식기 사용, 실제 마이크는 쓰지 않음)
 ```
 
 - `model/requirements.txt`(MediaPipe 등)는 좌표 추출 담당이 설치와 동작을 확인한 뒤 명령을 추가한다.
