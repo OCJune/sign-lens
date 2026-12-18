@@ -7,7 +7,7 @@ const cam = $("cam");
 const cv = $("cv");
 const FPS = 15;
 const MAX_BUFFERED = 1_000_000;
-const WORDS = ["교통카드", "충전", "방법", "엘리베이터", "어디"]; // 시연 단어. 늘리려면 여기에 추가한다
+const WORDS = ["교통카드", "충전", "방법", "엘리베이터", "어디", "기타"]; // 시연 단어와 기타(학습 클래스 밖 동작). 늘리려면 여기에 추가한다
 let timer = null;
 let cameraReady = false;
 let recording = false;
@@ -37,7 +37,7 @@ function setRecording(on) {
   $("start").disabled = on || !cameraReady || ws.readyState !== WebSocket.OPEN;
   $("stop").disabled = !on;
   $("cancel").disabled = !on;
-  for (const id of ["word", "speaker", "question", "mirror"]) $(id).disabled = on;
+  for (const id of ["word", "text-word", "sentence-type", "speaker", "question", "mirror"]) $(id).disabled = on;
   if (!on) {
     clearInterval(timer);
     timer = null;
@@ -107,12 +107,15 @@ $("start").onclick = () => {
     return;
   }
   try { localStorage.setItem("speaker", speaker); } catch (e) { /* 무시 */ }
+  // 직접 입력한 문장(예: 교통카드+충전+방법)이 있으면 그것을 쓰고, 없으면 목록의 단어를 쓴다. 서버가 형식을 검사한다.
+  const typed = $("text-word").value.trim();
   ws.send(JSON.stringify({
     type: "record_start",
-    word: $("word").value,
+    word: typed || $("word").value,
     speaker,
     is_question: $("question").checked,
     mirrored: $("mirror").checked,
+    sentence_type: $("sentence-type").value,
   }));
   sentFrames = 0;
   mirrorOn = $("mirror").checked;

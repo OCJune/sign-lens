@@ -91,6 +91,7 @@ async def record_session(ws: WebSocket) -> None:
                         speaker=data.get("speaker"),
                         is_question=bool(data.get("is_question")),
                         mirrored=bool(data.get("mirrored")),
+                        sentence_type=data.get("sentence_type") or "declarative",
                     )
                 except ValueError as e:
                     recorder = None
