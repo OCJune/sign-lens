@@ -218,6 +218,7 @@ python eval/test_conversation.py            # 대화 모드(문장 2개, 다시,
 SIGNLENS_INPUT_MODE=conversation python -m server   # 대화 모드로 서버 실행
 python eval/test_confidence.py             # 낮은 인식 확률이 retry로 바뀌는지 확인
 node eval/test_confirm.js                  # 확인 버튼 전 음성 없음, 다시 버튼, 다시 표현해 주세요 확인
+node eval/test_caption.js                  # 직원 음성 자막 로직 확인(가짜 인식기 사용, 실제 마이크는 쓰지 않음)
 ```
 
 - 좌표 추출 테스트(Python 3.14, MediaPipe 1.4.0에서 확인): `pip install -r model/requirements.txt pytest` 후 `python -m pytest model`
