@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 from model.recognizer import mock_enabled, recognize  # noqa: E402
+from server.confidence import gate_word  # noqa: E402
 from server.conversation import Conversation, input_mode  # noqa: E402
 from server.sentence import make_sentence  # noqa: E402
 
@@ -132,7 +133,7 @@ async def capture(ws: WebSocket) -> None:
         elif kind == "word_end":
             was_in_word, in_word = in_word, False
             if was_in_word and frames > 0:
-                result = recognize(frames, force_retry=bool(data.get("mock_retry")))
+                result = gate_word(recognize(frames, force_retry=bool(data.get("mock_retry"))))
             else:
                 # 구간이 없거나 프레임이 없으면 추측하지 않고 다시 입력을 요청한다
                 result = {"status": "retry", "word": None, "confidence": 0.0, "is_question": False}

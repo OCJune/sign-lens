@@ -93,6 +93,7 @@ $("done").onclick = () => {
 
 // 음성은 확인 버튼 클릭 안에서만 낸다. 다른 경로로 자동 재생하지 않는다.
 $("confirm").onclick = () => {
+  if (!sentence) return; // 읽을 문장이 없으면 음성을 내지 않는다
   const u = new SpeechSynthesisUtterance(sentence);
   u.lang = "ko-KR";
   if (mode === "conversation") {

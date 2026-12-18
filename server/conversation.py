@@ -10,6 +10,7 @@ import os
 from typing import Awaitable, Callable
 
 from model.recognizer import mock_enabled, recognize_utterance
+from server.confidence import gate_utterance
 from server.sentence import make_sentence
 
 RETRY = {"status": "retry", "words": [], "is_question": False}
@@ -115,7 +116,7 @@ class Conversation:
             result = dict(RETRY)
         else:
             try:
-                result = recognize_utterance(count)
+                result = gate_utterance(recognize_utterance(count))
             except NotImplementedError:
                 result = dict(RETRY)
         self.utterance_id += 1
