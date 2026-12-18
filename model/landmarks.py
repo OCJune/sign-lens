@@ -50,6 +50,7 @@ class FrameLandmarks:
     right_hand: np.ndarray = field(default_factory=lambda: np.zeros((HAND_POINTS, 3), np.float32))
     pose: np.ndarray = field(default_factory=lambda: np.zeros((POSE_POINTS, 3), np.float32))
     face: np.ndarray = field(default_factory=lambda: np.zeros((FACE_POINTS, 3), np.float32))
+    pose_visibility: np.ndarray = field(default_factory=lambda: np.zeros(POSE_POINTS, np.float32))
     left_hand_detected: bool = False
     right_hand_detected: bool = False
     pose_detected: bool = False
@@ -143,9 +144,12 @@ class LandmarkExtractor:
     @staticmethod
     def _fill_pose(out: FrameLandmarks, res: Any) -> None:
         if res.pose_landmarks:
-            arr = _to_array(res.pose_landmarks[0], POSE_POINTS)
+            points = res.pose_landmarks[0]
+            arr = _to_array(points, POSE_POINTS)
             if arr is not None:
                 out.pose, out.pose_detected = _fit(arr, POSE_POINTS), True
+                vis = np.array([getattr(p, "visibility", None) or 0.0 for p in points], np.float32)
+                out.pose_visibility = vis[:POSE_POINTS]
 
     @staticmethod
     def _fill_face(out: FrameLandmarks, res: Any) -> None:
