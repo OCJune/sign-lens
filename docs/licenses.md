@@ -8,6 +8,7 @@
 | uvicorn | 서버 실행 | (확인 후 기입) | 미확인 |
 | python-dotenv | .env 읽기 | (확인 후 기입) | 미확인 |
 | httpx | 테스트 클라이언트(eval) | (확인 후 기입) | 미확인 |
+| google-genai | Gemini API 호출(server) | Apache-2.0 (pip show 메타데이터 기준) | 설치본 확인 |
 | MediaPipe | 좌표 추출(model, 아직 미사용) | (확인 후 기입) | 미확인 |
 
 데이터: AI 허브 「수어 영상」. 한국지능정보사회진흥원의 사업 결과이다.
