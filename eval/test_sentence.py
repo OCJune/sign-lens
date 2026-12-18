@@ -239,9 +239,21 @@ def test_invalid_timeout_env_uses_default():
         os.environ.pop("LLM_TIMEOUT_SEC")
 
 
+def test_http_timeout_has_ten_second_floor():
+    try:
+        os.environ["LLM_TIMEOUT_SEC"] = "2"
+        assert sen._http_timeout_ms() == 10000  # 10초 미만 기한은 Gemini API가 거부한다
+        assert sen.llm_timeout() == 2.0  # 응답을 기다리는 제한은 그대로 2초
+        os.environ["LLM_TIMEOUT_SEC"] = "15"
+        assert sen._http_timeout_ms() == 15000
+    finally:
+        os.environ.pop("LLM_TIMEOUT_SEC", None)
+
+
 def test_model_env():
     os.environ["LLM_MODEL"] = ""
-    assert sen.llm_model() == sen.DEFAULT_MODEL
+    assert sen.DEFAULT_MODEL == "gemini-3.1-flash-lite"
+    assert sen.llm_model() == "gemini-3.1-flash-lite"
     os.environ["LLM_MODEL"] = "test-model"
     try:
         assert sen.llm_model() == "test-model"
