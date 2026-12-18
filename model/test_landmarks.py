@@ -114,3 +114,17 @@ _have_models = all((_models / n).exists() for n in (HAND_MODEL, POSE_MODEL, FACE
 def test_real_landmarkers_on_blank_frame_detect_nothing():
     r = LandmarkExtractor().extract(np.zeros((240, 320, 3), np.uint8))
     assert not (r.left_hand_detected or r.right_hand_detected or r.pose_detected or r.face_detected)
+
+
+def test_pose_visibility_is_kept():
+    pose = [NS(x=0.5, y=0.5, z=0.0, visibility=0.25) for _ in range(POSE_POINTS)]
+
+    class P:
+        def detect(self, image):
+            return NS(pose_landmarks=[pose])
+
+    ex = LandmarkExtractor(landmarkers={"hand": FakeHand(), "pose": P(), "face": FakeFace()})
+    r = ex.extract(FRAME)
+    assert r.pose_visibility.shape == (POSE_POINTS,)
+    assert r.pose_visibility[0] == pytest.approx(0.25)
+    assert not extractor().extract(FRAME).pose_visibility.any()
