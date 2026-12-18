@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ["SIGNLENS_MOCK"] = "1"
+os.environ["SIGNLENS_INPUT_MODE"] = "word"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
