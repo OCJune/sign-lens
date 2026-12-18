@@ -16,6 +16,7 @@ function load(mode, voices = DEFAULT_VOICES) {
   const order = []; // speak와 cancel이 불린 순서
   let lastUtterance = null;
   let cancels = 0;
+  const captionCalls = []; // 자막 start와 stop이 불린 순서
   let socket;
   class FakeWS {
     constructor() { socket = this; this.readyState = 1; }
@@ -40,13 +41,18 @@ function load(mode, voices = DEFAULT_VOICES) {
     clearTimeout() {},
     window: {},
     // 자막은 이 시험과 무관하므로 아무것도 하지 않는 대역을 쓴다
-    createCaption: () => ({ start() {}, stop() {}, clear() {}, checkOnDevice: () => Promise.resolve("unknown") }),
+    createCaption: () => ({
+      start() { captionCalls.push("start"); },
+      stop() { captionCalls.push("stop"); },
+      clear() {},
+      checkOnDevice: () => Promise.resolve("unknown"),
+    }),
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), ctx);
   const push = (msg) => socket.onmessage({ data: JSON.stringify(msg) });
   return {
-    el, spoken, sent, push, ctx, order,
+    el, spoken, sent, push, ctx, order, captionCalls,
     lastUtterance: () => lastUtterance,
     cancels: () => cancels,
     count: (type) => sent.filter((m) => m.type === type).length,
@@ -207,6 +213,20 @@ async function prepared(mode, voices) {
     assert.strictEqual(t.spoken.length, 2);
     console.log("통과: onend 뒤 확인 버튼이 풀림");
   }
+  // 단어 모드: 음성이 나오는 동안 직원 음성 인식을 멈추고, 끝나면 다시 켠다
+  {
+    const t = await prepared("word");
+    await t.ready(); // 설정을 받아 단어 모드 자막을 켠 뒤
+    t.captionCalls.length = 0;
+    assert.strictEqual(t.el("listening").textContent, "직원 음성 인식: 켜짐");
+    t.el("confirm").onclick();
+    assert.deepStrictEqual(t.captionCalls, ["stop"], "확인을 누르면 자막 인식을 멈춘다");
+    assert.strictEqual(t.el("listening").textContent, "직원 음성 인식: 멈춤");
+    t.lastUtterance().onend();
+    assert.deepStrictEqual(t.captionCalls, ["stop", "start"], "재생이 끝나면 다시 켠다");
+    assert.strictEqual(t.el("listening").textContent, "직원 음성 인식: 켜짐");
+    console.log("통과: 단어 모드 - 음성 출력 중 자막 인식 멈춤, 끝나면 켜짐");
+  }
   // 음성 출력은 확인 버튼 처리 안에만 있다
   {
     const src = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8");
@@ -217,5 +237,5 @@ async function prepared(mode, voices) {
     assert(start < at && at < end, "speak는 확인 버튼 클릭 처리 안에 있어야 한다");
     console.log("통과: 자동 재생 경로 없음");
   }
-  console.log("15개 확인 완료");
+  console.log("16개 확인 완료");
 })().catch((e) => { console.error(e); process.exit(1); });

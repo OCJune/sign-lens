@@ -6,6 +6,7 @@ Gemini를 한 번 불러 문장을 만든다. 키가 없거나, 오류가 나거
 import asyncio
 import json
 import logging
+import math
 import os
 
 from pydantic import BaseModel
@@ -13,7 +14,7 @@ from pydantic import BaseModel
 log = logging.getLogger("signlens.sentence")
 
 # 모델 이름은 LLM_MODEL로 바꾼다. 기본값은 공식 문서에서 확인한 최신 Flash 모델이다.
-DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_MODEL = "gemini-3.1-flash-lite"
 # 단어 입력 완료부터 문장 표시까지 3초 이내가 목표라서, LLM에는 그보다 짧게 준다.
 DEFAULT_TIMEOUT_SEC = 2.0
 MAX_SENTENCE_CHARS = 100
@@ -83,6 +84,12 @@ def llm_timeout() -> float:
     return value if value > 0 else DEFAULT_TIMEOUT_SEC
 
 
+def _http_timeout_ms() -> int:
+    """HTTP 기한(밀리초). Gemini API는 10초 미만 기한을 거부하므로 최소 10초로 한다.
+    2초 제한은 make_sentence의 asyncio.wait_for가 따로 지킨다."""
+    return max(10, math.ceil(llm_timeout())) * 1000
+
+
 def _get_client(api_key: str):
     global _client, _client_key
     if _client is None or _client_key != api_key:
@@ -124,7 +131,7 @@ async def _call_llm(api_key: str, words: list[str], is_question: bool) -> str:
             response_mime_type="application/json",
             response_schema=_LlmOutput,
             thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
-            http_options=types.HttpOptions(timeout=int(llm_timeout() * 1000)),
+            http_options=types.HttpOptions(timeout=_http_timeout_ms()),
         ),
     )
     return response.text or ""
