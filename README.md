@@ -43,14 +43,48 @@ python -m server
 - `SIGNLENS_INPUT_MODE=conversation`으로 실행하면 대화 모드가 켜집니다. `.env.example`의 `SIGNLENS_SENTENCE_PAUSE`(문장 끝 판단 시간)와 `SIGNLENS_MAX_SENTENCE`(한 문장 최대 길이)로 조절합니다.
 - 흐름 확인: `pip install -r eval/requirements.txt` 후 `python eval/smoke.py`
 
-#### 같은 와이파이에서 HTTPS 열기
+#### 스마트폰과 태블릿에서 HTTPS 열기
 
-스마트폰 카메라와 마이크는 HTTPS에서만 열립니다.
+스마트폰 카메라와 마이크는 HTTPS에서만 열립니다. **시연은 Windows 핫스팟(`192.168.137.1`)을 기본으로 합니다.** 발표장 와이파이는 IP가 바뀔 수 있고 기기 사이 접속을 막는 곳도 있습니다.
 
-1. [mkcert](https://github.com/FiloSottile/mkcert)를 설치하고 `mkcert -install`을 실행합니다.
-2. `mkdir certs` 후 `mkcert -key-file certs/key.pem -cert-file certs/cert.pem localhost 노트북IP`를 실행합니다.
-3. mkcert 루트 인증서(`mkcert -CAROOT` 폴더의 `rootCA.pem`)를 스마트폰과 태블릿에 설치하면 경고가 없습니다. 설치가 어려우면 경고를 넘기고 접속합니다.
-4. 윈도우 방화벽에서 8443 포트를 허용합니다. `certs/`는 커밋하지 않습니다.
+**1. 인증서 만들기** (노트북에서 한 번)
+
+1. [mkcert](https://github.com/FiloSottile/mkcert)를 설치하고(`winget install FiloSottile.mkcert`) 관리자 권한이 아닌 터미널에서 `mkcert -install`을 실행합니다.
+2. 현재 와이파이 IP를 확인합니다(`ipconfig`의 Wi-Fi 항목 IPv4).
+3. `mkdir certs` 후 `mkcert -key-file certs/key.pem -cert-file certs/cert.pem localhost 127.0.0.1 192.168.137.1 노트북IP`를 실행합니다. 노트북IP는 2번에서 확인한 주소입니다.
+4. **IP가 바뀌면 3번을 다시 실행합니다.** 인증서에 없는 주소로 접속하면 경고가 뜹니다. 서버는 다시 켭니다.
+
+**2. 핫스팟 켜기**
+
+1. Windows 설정 → 네트워크 및 인터넷 → 모바일 핫스팟을 켭니다.
+2. 스마트폰과 태블릿을 이 핫스팟에 연결합니다. 노트북 주소는 보통 `192.168.137.1`입니다(`ipconfig`에서 "로컬 영역 연결*"으로 확인).
+3. 윈도우 방화벽에서 TCP 8443 포트 인바운드를 허용합니다(관리자 PowerShell): `New-NetFirewallRule -DisplayName SignLens -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow`
+
+**3. 접속 주소** (`python -m server` 실행 후)
+
+- 태블릿: `https://192.168.137.1:8443/`
+- 스마트폰: `https://192.168.137.1:8443/capture/`
+- 같은 와이파이를 쓸 때는 `192.168.137.1`을 노트북IP로 바꿉니다.
+
+**4. 루트 인증서 설치** (경고 없이 열려면 스마트폰과 태블릿에 설치)
+
+`mkcert -CAROOT`가 알려 주는 폴더의 `rootCA.pem`만 기기로 옮깁니다. **`rootCA-key.pem`은 옮기거나 공유하지 않습니다.**
+
+- 안드로이드: `rootCA.pem`을 `rootCA.crt`로 이름을 바꿔 옮긴 뒤 설정 → 보안 → 암호화 및 자격 증명 → 인증서 설치 → CA 인증서(기기마다 메뉴 이름이 다릅니다)에서 선택합니다. 크롬에서 인증서 경고가 사라지는지 확인합니다.
+- 아이폰·아이패드: `rootCA.pem`을 AirDrop이나 메일로 옮겨 열고 설정 → 일반 → VPN 및 기기 관리에서 프로파일을 설치합니다. 그다음 설정 → 일반 → 정보 → 인증서 신뢰 설정에서 mkcert 항목을 **켭니다.** 이 단계를 빼면 설치만 되고 신뢰되지 않습니다.
+- 설치가 어렵다면 경고 화면에서 고급 → 계속 진행으로 접속합니다. 접속은 되지만 기기에 따라 카메라가 막힐 수 있습니다.
+
+**접속이 안 될 때 확인할 것**
+
+- 서버 창에 `https://0.0.0.0:8443`이 떠 있나요? `인증서가 없어 HTTP로 뜬다`가 보이면 `certs/cert.pem`, `certs/key.pem`이 없는 것입니다.
+- 스마트폰이 노트북 핫스팟(또는 같은 와이파이)에 연결돼 있나요? 모바일 데이터를 끄고 시험합니다.
+- 방화벽 8443 규칙이 켜져 있고 네트워크 프로필(공용, 개인)에 적용되나요?
+- 주소의 `https://`와 `:8443`, 스마트폰은 끝의 `/capture/`를 빠뜨리지 않았나요?
+- 인증서 경고가 계속되면 접속한 IP가 인증서에 있는지 확인하고, 없으면 1번 3단계를 다시 실행합니다. 아이폰은 인증서 신뢰 설정도 확인합니다.
+- 카메라가 안 열리면 브라우저의 사이트 권한에서 카메라를 허용합니다.
+- 노트북에서 `curl`이 `CRYPT_E_NO_REVOCATION_CHECK`로 실패하면 `curl --ssl-no-revoke`를 씁니다. mkcert 인증서에는 폐기 목록이 없어서 생기는 현상이고 서버 문제가 아닙니다.
+
+`certs/`와 `.env`는 커밋하지 않습니다.
 
 API 키는 환경 변수로 관리하고 `.env`는 Git에 커밋하지 않습니다.
 
