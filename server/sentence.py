@@ -1,16 +1,109 @@
-"""단어 배열 → 문장. 지금은 문장 틀만 쓴다. LLM은 연결하지 않았다."""
+"""단어 배열 → 문장.
+
+Gemini를 한 번 불러 문장을 만든다. 키가 없거나, 오류가 나거나, 제한 시간을 넘기면
+문장 틀로 대신한다. 어느 쪽이든 화면이 멈추지 않도록 항상 결과를 돌려준다.
+"""
+import asyncio
+import json
+import logging
+import os
+
+log = logging.getLogger("signlens.sentence")
+
+# 모델 이름은 LLM_MODEL로 바꾼다. 기본값은 공식 문서에서 확인한 최신 Flash 모델이다.
+DEFAULT_MODEL = "gemini-3.8-flash"
+# 단어 입력 완료부터 문장 표시까지 3초 이내가 목표라서, LLM에는 그보다 짧게 준다.
+DEFAULT_TIMEOUT_SEC = 2.0
+MAX_SENTENCE_CHARS = 100
+
+_SYSTEM_PROMPT = (
+    "너는 수어 통역 보조다. 농인이 수어로 표현한 단어 배열을 공공기관 직원이 이해할 "
+    "한국어 문장 하나로 바꾼다.\n"
+    "- 입력에 없는 내용은 덧붙이지 않는다. 입력의 단어만으로 문장을 만든다.\n"
+    "- 조사와 어미만 문법에 맞게 보충한다.\n"
+    "- is_question이 true이면 정중한 의문문, false이면 정중한 평서문으로 쓴다.\n"
+    "- 문장 하나만 출력한다. 설명, 따옴표, 줄바꿈을 넣지 않는다."
+)
 
 _TEMPLATES = {
     ("장애인", "등록", "방법"): "장애인 등록은 어떻게 하나요?",
     ("서류", "어디"): "서류는 어디에서 받나요?",
 }
 
+_client = None
+_client_key: str | None = None
 
-def make_sentence(words: list[str], is_question: bool) -> dict:
+
+def template_sentence(words: list[str], is_question: bool) -> dict:
+    """LLM 없이 만드는 문장. 입력에 없는 내용은 덧붙이지 않는다."""
     key = tuple(words)
     if key in _TEMPLATES:
         sentence = _TEMPLATES[key]
     else:
-        # 입력에 없는 내용은 덧붙이지 않는다.
         sentence = " ".join(words) + ("?" if is_question else ".")
     return {"sentence": sentence, "source": "template"}
+
+
+def llm_model() -> str:
+    return os.getenv("LLM_MODEL") or DEFAULT_MODEL
+
+
+def llm_timeout() -> float:
+    try:
+        value = float(os.getenv("LLM_TIMEOUT_SEC", DEFAULT_TIMEOUT_SEC))
+    except ValueError:
+        return DEFAULT_TIMEOUT_SEC
+    return value if value > 0 else DEFAULT_TIMEOUT_SEC
+
+
+def _get_client(api_key: str):
+    global _client, _client_key
+    if _client is None or _client_key != api_key:
+        from google import genai  # 키가 없는 환경에서는 불러오지 않는다
+
+        _client = genai.Client(api_key=api_key)
+        _client_key = api_key
+    return _client
+
+
+async def _call_llm(api_key: str, words: list[str], is_question: bool) -> str:
+    from google.genai import types
+
+    # LLM에는 단어 배열과 의문문 여부만 보낸다.
+    payload = json.dumps({"words": words, "is_question": is_question}, ensure_ascii=False)
+    response = await _get_client(api_key).aio.models.generate_content(
+        model=llm_model(),
+        contents=payload,
+        config=types.GenerateContentConfig(
+            system_instruction=_SYSTEM_PROMPT,
+            temperature=0.2,
+            max_output_tokens=200,
+            thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
+            http_options=types.HttpOptions(timeout=int(llm_timeout() * 1000)),
+        ),
+    )
+    return response.text or ""
+
+
+def _usable(text: str) -> bool:
+    return bool(text) and "\n" not in text and len(text) <= MAX_SENTENCE_CHARS
+
+
+async def make_sentence(words: list[str], is_question: bool) -> dict:
+    """{"sentence": ..., "source": "llm" | "template"}. 예외를 밖으로 내보내지 않는다."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return template_sentence(words, is_question)
+    try:
+        text = await asyncio.wait_for(_call_llm(api_key, words, is_question), llm_timeout())
+    except asyncio.TimeoutError:
+        log.warning("LLM 응답이 %.1f초를 넘어 문장 틀로 대신한다", llm_timeout())
+        return template_sentence(words, is_question)
+    except Exception as exc:  # 키가 담길 수 있는 오류 내용은 남기지 않고 종류만 남긴다
+        log.warning("LLM 호출 실패(%s)로 문장 틀로 대신한다", type(exc).__name__)
+        return template_sentence(words, is_question)
+    text = text.strip()
+    if not _usable(text):
+        log.warning("LLM 응답이 문장 형식이 아니어서 문장 틀로 대신한다")
+        return template_sentence(words, is_question)
+    return {"sentence": text, "source": "llm"}

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -51,7 +51,10 @@ def config() -> dict:
 
 @app.post("/api/sentence")
 async def sentence(req: SentenceRequest) -> dict:
-    result = make_sentence(req.words, req.is_question)
+    if not req.words:
+        # 단어가 없으면 LLM이 내용을 지어낼 수 있으므로 문장화하지 않는다
+        raise HTTPException(status_code=400, detail="words가 비어 있습니다")
+    result = await make_sentence(req.words, req.is_question)
     await broadcast({"type": "sentence", **result})
     return result
 

@@ -124,6 +124,6 @@ class Conversation:
             return  # 수어 중으로 남아 다시 입력을 받는다
         words = [w["word"] for w in result["words"]]
         # 문장화는 문장마다 한 번만 부른다
-        sentence = make_sentence(words, result["is_question"])
+        sentence = await make_sentence(words, result["is_question"])
         await self.emit({"type": "sentence", "id": self.utterance_id, **sentence})
         await self._set_state("confirming")
