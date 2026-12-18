@@ -96,7 +96,8 @@ class LandmarkExtractor:
             raise FileNotFoundError(f"Landmarker 모델 파일이 없다: {', '.join(missing)}")
 
         def base(name: str) -> BaseOptions:
-            return BaseOptions(model_asset_path=str(paths[name]))
+            # 경로에 한글이 있으면(윈도우) MediaPipe가 파일을 열지 못해서 바이트로 읽어 넘긴다.
+            return BaseOptions(model_asset_buffer=paths[name].read_bytes())
 
         hand = vision.HandLandmarker.create_from_options(
             vision.HandLandmarkerOptions(base_options=base(HAND_MODEL), num_hands=2)

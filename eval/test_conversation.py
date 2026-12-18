@@ -155,7 +155,7 @@ def test_sentence_over_limit_is_cut():
         assert recv(tab, "state")["state"] == "confirming"
         send(tab, type="conversation_end")
         assert recv(tab, "state")["state"] == "idle"
-    assert not any(isinstance(v, (list, bytes, dict)) for v in vars(srv.conv).values())  # 프레임을 쌓지 않는다
+    assert not any(v for v in vars(srv.conv).values() if isinstance(v, (list, bytes, dict)))  # 프레임과 좌표를 쌓지 않는다
 
 
 def test_word_mode_still_works():

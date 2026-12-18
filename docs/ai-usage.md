@@ -14,3 +14,4 @@ AI로 작성한 범위를 한 줄씩 남긴다.
 - 좌표 전용 촬영 도구(model/capture_store.py, server/record.py, capture/record.html, capture/record.js, 각 테스트, CLAUDE.md, #8): Claude Code로 작성, 담당자 확인 전
 - 단어 인식 학습 Colab 노트북(model/train_word_recognizer.ipynb, CLAUDE.md의 Colab 허용 문구, #10): Claude Code로 작성, 합성 좌표로만 로컬 점검했고 실제 AI 허브 데이터와 Colab에서는 실행하지 못함, 담당자 확인 전
 - README의 HTTPS 접속 절(핫스팟, 루트 인증서 설치, 문제 해결, #22): Claude Code로 작성, 실기기에서는 확인하지 못함, 담당자 확인 전
+- 실제 단어 인식(model/preprocess.py, similarity.py, build_templates.py, live.py, word_recognizer.py, motion.py, windows.py, synth.py, server/extract.py, server/conversation.py의 좌표 기반 멈춤 판단, eval/evaluate_real.py, 각 테스트, CLAUDE.md, #24): Claude Code로 작성. 합성 좌표로만 확인했고 실제 촬영 좌표와 기기에서는 실행하지 못함, 담당자 확인 전

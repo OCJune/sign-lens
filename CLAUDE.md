@@ -48,7 +48,7 @@
 - `conversation_start`로 대기에서 수어 중이 되고, `conversation_end`는 어느 상태에서든 대기로 돌린다.
 - 수어 중에만 프레임을 인식에 쓴다. 문장 확인 중, 음성 출력 중, 직원 답변 중에는 서버가 프레임을 버린다. 확인 버튼으로 뻗는 손이 수어로 인식되면 안 된다.
 - 음성 출력 중에는 직원 음성 인식도 멈춘다. 스피커 소리가 자막으로 잡히면 안 된다.
-- 한 문장이 `SIGNLENS_MAX_SENTENCE`초(기본 15)를 넘으면 끊고 `retry`를 보낸다. 서버는 프레임과 좌표를 쌓지 않고 프레임 수만 센다.
+- 한 문장이 `SIGNLENS_MAX_SENTENCE`초(기본 15)를 넘으면 끊고 `retry`를 보낸다. 임시 인식기(`SIGNLENS_MOCK=1`)는 프레임 수만 센다. 실제 인식(`SIGNLENS_MOCK=0`)은 프레임을 좌표로 바꾼 뒤 바로 버리고, 좌표는 지금 인식 중인 단어 구간(대화 모드의 `window` 방식은 현재 문장) 동안만 메모리에 둔다.
 - 촬영 중 표시는 스마트폰과 태블릿에 항상 보인다. 카메라가 켜졌는지와 수어를 보고 있는지를 글자로 알린다.
 
 - LLM은 문장마다 한 번만 호출한다. 대화 모드는 문장이 끝난 직후, 단어 모드는 입력 완료 뒤에 부른다. 프롬프트에 "입력에 없는 내용은 덧붙이지 않는다"를 넣는다.
@@ -137,14 +137,18 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 - MediaPipe 몸 번호는 코 0, 왼쪽 어깨 11, 오른쪽 어깨 12다. AI 허브의 번호는 OpenPose와 같은 것으로 보이지만 확정되지 않았으니, 대응표를 쓰기 전에 검증한다.
 - 왼손과 오른손이 두 데이터에서 같은 쪽을 가리키는지, 전면 카메라의 좌우 반전이 섞이지 않았는지 확인한다.
 - 손이 검출되지 않은 프레임은 0으로 채우고 끝내지 말고, 검출 여부를 따로 표시한다.
-- 인식 모델은 소형 Transformer다. 정확도가 안 나오면 단어를 5개로 줄이고, 저장한 동작과의 유사도를 비교하는 방식으로 바꾼다. 두 방식은 같은 추론 함수 뒤에 둔다.
+- 인식은 단어별 기준 동작과의 거리(DTW) 비교다(`model/similarity.py`). 소형 Transformer 학습(`model/train_word_recognizer.ipynb`)은 보류했고, 두 방식은 같은 추론 함수(`model/word_recognizer.py`) 뒤에 둔다. 전처리는 `model/preprocess.py` 하나를 학습, 기준 동작 생성, 추론이 같이 쓴다.
+- 기준 동작은 `python -m model.build_templates --exclude-speaker s04`로 `data/capture`의 좌표에서 만든다(`models/templates/`, 커밋 금지). 평가용 화자(s04)는 기준 동작과 임계값 결정에 쓰지 않는다. 거리 임계값은 남은 화자를 한 명씩 빼고 맞혀 본 정답 거리 중 가장 먼 값의 1.2배로 정하고, 단어당 기준 동작은 `--max-templates`(기본 6)개로 제한한다. 기준 동작의 앞뒤 대기 프레임은 남기지 않는다(`trim_margin` 0).
+- 실제 인식(`SIGNLENS_MOCK=0`)의 흐름: 프레임을 별도 스레드에서 좌표로 바꾼다(`server/extract.py`). 변환이 밀리면 오래된 프레임을 건너뛴다(`SIGNLENS_MAX_PENDING_FRAMES`, 기본 4). 단어 모드는 `word_start`~`word_end` 좌표를 인식한다.
+- 대화 모드는 좌표로 손이 내려가거나 어깨너비 대비 `SIGNLENS_REST_SPEED`(기본 0.3/초) 아래로 멈춘 것을 판단한다. `SIGNLENS_SEGMENT=pause`(기본)는 `SIGNLENS_WORD_PAUSE`(기본 0.4초) 이상 쉬면 단어 경계, `SIGNLENS_SENTENCE_PAUSE` 이상이면 문장 끝이다. `window`는 멈춤 없는 동작을 겹치는 창으로 훑고, 기준 동작과 멀면 버린 뒤 같은 단어를 합친다. 이 기본값들은 측정으로 정한 값이 아니다.
+- 의문문 판단은 아직 없어 실제 인식 결과의 `is_question`은 항상 `false`다.
 
 ### 데이터
 
 - AI 허브 「수어 영상」: 학습은 단어 좌표 39600, 39602, 평가는 39603, 단어 찾기는 라벨 39601을 쓴다.
 - 길 찾기와 교통 중심 데이터라 시연 단어가 없을 수 있다. 라벨에서 먼저 찾고, 없는 단어는 팀원이 촬영한 좌표로 채운다.
 - 학습과 평가는 화자 기준으로 나눈다. 같은 동작을 5개 각도에서 찍은 데이터라서 무작위로 나누면 평가가 부풀려진다.
-- NEVER: 평가용 팀원 1명의 좌표를 학습이나 기준값 조정에 쓰지 말 것.
+- NEVER: 평가용 화자(s04) 1명의 좌표를 학습이나 기준값 조정에 쓰지 말 것.
 
 ## 브라우저에서 주의할 점
 
@@ -224,6 +228,11 @@ python -m server                           # https://노트북IP:8443/ (태블�
 pip install -r eval/requirements.txt       # 평가 도구
 python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
 python eval/test_conversation.py            # 대화 모드(문장 2개, 다시, 수동 문장 끝, 15초 제한)와 단어 모드 확인
+python model/test_word_recognition.py      # 합성 좌표로 기준 동작 생성과 단어 인식 확인
+python eval/test_real_word.py              # SIGNLENS_MOCK=0 단어 모드(합성 좌표, 프레임 밀림 처리)
+python eval/test_real_conversation.py      # SIGNLENS_MOCK=0 대화 모드(짧은 멈춤, window 방식)
+python -m model.build_templates --exclude-speaker s04   # data/capture에서 기준 동작 생성(models/templates/)
+python eval/evaluate_real.py --speaker s04              # 평가용 화자 정확도, WER, 응답 시간(촬영 좌표 필요)
 SIGNLENS_INPUT_MODE=conversation python -m server   # 대화 모드로 서버 실행
 python eval/test_confidence.py             # 낮은 인식 확률이 retry로 바뀌는지 확인
 node eval/test_confirm.js                  # 확인 버튼 전 음성 없음, 다시 버튼, 다시 표현해 주세요 확인
@@ -234,12 +243,11 @@ node eval/test_caption.js                  # 직원 음성 자막 로직 확인(
 - 좌표 전용 촬영 테스트: `pip install -r model/requirements.txt pytest httpx` 후 `python -m pytest model server`. 실제 촬영은 `python -m server`를 띄우고 스마트폰에서 `/capture/record.html`을 연다(`models/`에 모델 3개가 있어야 한다). 저장한 파일은 `data/capture/`에 생기며 커밋하지 않는다.
 - 사전학습 모델 3개(`hand_landmarker.task`, `pose_landmarker_lite.task`, `face_landmarker.task`)는 `models/`에 직접 내려받는다(커밋 금지). 없으면 실제 모델 테스트 1개만 건너뛴다.
 - 인증서가 없으면 HTTP로 뜬다. 스마트폰 카메라를 쓰려면 README의 HTTPS 절을 따른다.
-- 학습과 평가 명령은 아직 없다.
+- AI 허브 학습 명령은 아직 없다. 실제 인식을 켜려면 `pip install -r model/requirements.txt`, `models/`의 모델 3개, `models/templates/`의 기준 동작이 필요하고 `.env`에 `SIGNLENS_MOCK=0`을 넣는다.
 
 ## 아직 정하지 않은 것
 
 아래 항목은 임의로 확정하지 말고 담당자에게 묻는다. 정해지면 해당 절에 반영하고 여기서 지운다.
 
 - 코드 컨벤션(스택은 정해졌다)
-- 인식 확률 기준값(임시 값 0.7이 `SIGNLENS_CONF_THRESHOLD`에 들어 있다. 측정 전이라 확정이 아니다), 고정 프레임 수
-- 평가용 팀원
+- 인식 확률 기준값(임시 값 0.7이 `SIGNLENS_CONF_THRESHOLD`에 들어 있다. 측정 전이라 확정이 아니다), 고정 프레임 수(임시 32), 쉬는 시간 기준(`SIGNLENS_REST_SPEED`, `SIGNLENS_WORD_PAUSE`)
