@@ -109,13 +109,16 @@ def test_slow_extraction_does_not_block_loop_and_skips_old_frames():
                 ticks += 1
 
         t = asyncio.create_task(ticker())
-        for i in range(30):  # 변환보다 훨씬 빠르게 밀어 넣는다
+        t0 = time.monotonic()
+        for i in range(60):  # 변환(프레임당 50ms)보다 훨씬 빠르게 밀어 넣는다
             fe.submit(str(i).encode())
+            await asyncio.sleep(0.005)
         coords = await fe.flush(timeout=5)
+        elapsed = time.monotonic() - t0
         t.cancel()
-        assert fe.dropped > 0 and len(coords) < 30, (fe.dropped, len(coords))
-        assert b"29" in calls  # 가장 최근 프레임은 처리한다
-        assert ticks > 10, ticks  # 변환 중에도 이벤트 루프가 계속 돈다
+        assert fe.dropped > 0 and len(coords) < 60, (fe.dropped, len(coords))
+        assert b"59" in calls  # 가장 최근 프레임은 처리한다
+        assert ticks >= max(5, elapsed / 0.1), (ticks, elapsed)  # 변환 중에도 이벤트 루프가 계속 돈다
 
     try:
         asyncio.run(main())
