@@ -90,13 +90,16 @@ def leave_one_speaker_out(items, max_per_word: int, config: dict) -> dict:
                 correct_d.append(d[best])
     if not correct_d:
         raise SystemExit("임계값을 정할 수 없다: 한 명씩 빼고 맞힌 동작이 하나도 없다. 화자와 촬영 수를 늘린다")
-    threshold = float(np.percentile(correct_d, 95) * 1.1)
+    # 한 명씩 빼고 맞힌 동작 중 가장 먼 거리의 1.2배. 처음 보는 화자의 동작이 문턱에서 잘리지 않게 한다.
+    threshold = float(max(correct_d) * 1.2)
     return {"threshold": threshold, "speakers": speakers, "hits": hits, "total": total,
             "per_word": {w: tuple(v) for w, v in per_word.items()}}
 
 
 def build(data_dir: Path, out_dir: Path, exclude: set[str], max_per_word: int = 6) -> dict:
-    config = dict(pp.DEFAULT_CONFIG)
+    # 손이 보이는 구간 앞뒤의 대기 프레임을 남기지 않는다. 실시간 구간은 움직임이 시작될 때부터
+    # 잘려서 들어오므로, 앞뒤 여유 프레임 수가 달라도 같은 특징이 나와야 한다.
+    config = {**pp.DEFAULT_CONFIG, "trim_margin": 0}
     items, skipped = load_recordings(data_dir, exclude, config)
     if not items:
         raise SystemExit(f"촬영 좌표가 없다: {data_dir}. /capture/record.html로 촬영한다(제외 화자: {sorted(exclude)})")
