@@ -30,7 +30,26 @@
 
 ### 개발 환경
 
-기술 스택과 실행 방법은 정해지는 대로 이 절에 추가합니다.
+Python 3.11, FastAPI, WebSocket을 쓰고, 화면은 빌드 없는 정적 HTML과 JS입니다. 노트북 1대에서 서버를 띄우고 스마트폰과 태블릿은 브라우저로 접속합니다.
+
+```
+pip install -r server/requirements.txt
+cp .env.example .env
+python -m server
+```
+
+- 태블릿: `https://노트북IP:8443/`, 스마트폰 촬영: `https://노트북IP:8443/capture/`
+- 모델 없이도 `SIGNLENS_MOCK=1`(기본값)로 단어 → 문장 → 확인 → 음성 흐름이 동작합니다.
+- 흐름 확인: `pip install -r eval/requirements.txt` 후 `python eval/smoke.py`
+
+#### 같은 와이파이에서 HTTPS 열기
+
+스마트폰 카메라와 마이크는 HTTPS에서만 열립니다.
+
+1. [mkcert](https://github.com/FiloSottile/mkcert)를 설치하고 `mkcert -install`을 실행합니다.
+2. `mkdir certs` 후 `mkcert -key-file certs/key.pem -cert-file certs/cert.pem localhost 노트북IP`를 실행합니다.
+3. mkcert 루트 인증서(`mkcert -CAROOT` 폴더의 `rootCA.pem`)를 스마트폰과 태블릿에 설치하면 경고가 없습니다. 설치가 어려우면 경고를 넘기고 접속합니다.
+4. 윈도우 방화벽에서 8443 포트를 허용합니다. `certs/`는 커밋하지 않습니다.
 
 API 키는 환경 변수로 관리하고 `.env`는 Git에 커밋하지 않습니다.
 

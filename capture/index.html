@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignLens 촬영</title>
+<style>
+  body { font-family: sans-serif; margin: 12px; }
+  video { width: 100%; max-width: 480px; }
+  button { font-size: 1.5rem; padding: 12px 20px; margin: 4px; }
+</style>
+</head>
+<body>
+  <video id="cam" autoplay playsinline muted></video>
+  <canvas id="cv" hidden></canvas>
+  <div>
+    <button id="start">단어 시작</button>
+    <button id="end" disabled>단어 끝</button>
+  </div>
+  <div id="result"></div>
+<script src="capture.js"></script>
+</body>
+</html>
