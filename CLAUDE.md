@@ -46,11 +46,12 @@
                                          └ [다시] → 수어 중
 ```
 
-- `conversation_start`로 대기에서 수어 중이 되고, `conversation_end`는 어느 상태에서든 대기로 돌린다.
-- 수어 중에만 프레임을 인식에 쓴다. 문장 확인 중, 음성 출력 중, 직원 답변 중에는 서버가 프레임을 버린다. 확인 버튼으로 뻗는 손이 수어로 인식되면 안 된다.
-- 음성 출력 중에는 직원 음성 인식도 멈춘다. 스피커 소리가 자막으로 잡히면 안 된다.
-- 한 문장이 `SIGNLENS_MAX_SENTENCE`초(기본 15)를 넘으면 끊고 `retry`를 보낸다. 임시 인식기(`SIGNLENS_MOCK=1`)는 프레임 수만 센다. 실제 인식(`SIGNLENS_MOCK=0`)은 프레임을 좌표로 바꾼 뒤 바로 버리고, 좌표는 지금 인식 중인 단어 구간(대화 모드의 `window` 방식은 현재 문장) 동안만 메모리에 둔다.
-- 촬영 중 표시는 스마트폰과 태블릿에 항상 보인다. 카메라가 켜졌는지와 수어를 보고 있는지를 글자로 알린다.
+- 수어 중일 때만 프레임을 인식에 쓴다. 확인, 음성 출력, 직원 답변 중에는 버린다. 확인 버튼으로 뻗는 손이 수어로 인식되면 안 된다.
+- 음성 출력 중에는 직원 음성 인식을 멈춘다. 스피커 소리가 자막으로 잡히면 안 된다.
+- 프레임은 좌표로 바꾼 뒤 바로 버리고, 좌표는 필요한 구간 동안만 메모리에 둔다.
+- 한 문장이 `SIGNLENS_MAX_SENTENCE`초(기본 15)를 넘으면 끊고 `retry`를 보낸다.
+- 촬영 중 표시는 스마트폰과 태블릿에 항상 보인다.
+- 신호와 이벤트 상세는 `docs/protocol.md`를 본다.
 
 - LLM은 문장마다 한 번만 호출한다. 대화 모드는 문장이 끝난 직후, 단어 모드는 입력 완료 뒤에 부른다. 프롬프트에 "입력에 없는 내용은 덧붙이지 않는다"를 넣는다.
 - LLM이 오류를 내거나 늦으면 미리 준비한 문장 틀로 대신한다. 화면이 멈추면 안 된다.
@@ -89,37 +90,10 @@
 { "text": "신청서와 장애인진단서 등을", "final": false }
 ```
 
-### 스마트폰 → 서버 영상 전송 (`/ws/capture`)
+- 통신: 스마트폰이 JPEG 프레임(약 15fps)을 `/ws/capture`로 보내고, 태블릿이 `/ws/events`로 결과를 받는다. 촬영 좌표는 `data/capture/{단어}/{화자코드}_{회차}.npz`로 저장한다(커밋 금지).
+- 통신이나 저장 형식을 다룰 때 `docs/protocol.md`를 읽는다.
 
-- 바이너리 메시지 1개가 JPEG 프레임 1장이다. 캔버스에서 약 15fps로 만들고 `MediaRecorder`는 쓰지 않는다.
-- 단어 모드: 텍스트 메시지는 `{"type": "word_start"}`와 `{"type": "word_end"}`다. 두 신호 사이의 프레임이 한 단어 구간이다.
-- 대화 모드(`SIGNLENS_INPUT_MODE=conversation`): `conversation_start`, `conversation_end`, 자동 구분이 실패할 때 사람이 누르는 `sentence_end`를 보낸다. 프레임은 대화 중 계속 보내고, 서버는 `signing` 상태의 프레임만 쓴다.
-- 서버는 프레임을 메모리에서 좌표로 바꾼 뒤 바로 버리고, 단어 모드에서는 `word_end`에 단어 인식 결과 형식으로 응답한다.
-- 단어 모드에서 태블릿은 `/ws/events`로 `{"type": "word", ...인식 결과}`와 `{"type": "sentence", ...문장}`을 받는다.
-- 대화 모드에서 태블릿과 스마트폰은 `{"type": "state", "state": "idle|signing|confirming|speaking|reply", "recognizing": bool}`, `utterance`, `sentence`를 받는다. 태블릿은 `/ws/events`로 `conversation_start`, `conversation_end`, `confirm`, `speak_done`, `again`, `reply_done`을 서버에 보낸다.
-- `SIGNLENS_MOCK=1`일 때만 `word_end`와 `sentence_end`에 `"mock_retry": true`를 넣어 다시 입력 상황을 만들 수 있다. 대화 모드에서는 `{"type": "mock_hands_down"}`으로 "손이 내려감"을 흉내 낸다.
-
-### 좌표 전용 촬영 (`/ws/record`, 화면은 `/capture/record.html`)
-
-- 스마트폰 → 서버 텍스트: `{"type": "record_start", "word", "speaker"(s01 형식), "is_question", "mirrored"}`, `{"type": "record_stop"}`, `{"type": "record_cancel"}`. 사이의 바이너리 메시지는 JPEG 프레임 1장이다.
-- 서버 → 스마트폰: `{"type": "recording", "frames", "hands"}`(5프레임마다), `{"type": "saved", "file", "frames", "hand_frames", "pose_frames", "face_frames"}`, `{"type": "error", "message"}`.
-- 서버는 프레임을 메모리에서 좌표로 바꾸고 바로 버린다. 저장하는 것은 좌표 npz뿐이다. 촬영 중에만 좌표를 메모리에 모으고(최대 600프레임), 연결이 끊기거나 취소하면 저장하지 않는다. 한 번에 한 촬영만 받는다.
-- `mirrored`가 true이면 스마트폰이 프레임을 좌우로 뒤집어 보낸 것이다. 값은 보낸 프레임과 항상 같다.
-
-### 좌표 저장 파일 (`data/capture/{단어}/{화자코드}_{회차}.npz`)
-
-```
-pose (T,33,4) x,y,z,visibility | left_hand (T,21,3) | right_hand (T,21,3) | face (T,478,3)
-pose_ok (T,) | hand_ok (T,2) 왼손, 오른손 | face_ok (T,)   # 검출 여부. 0으로 채운 프레임과 구분한다
-meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, img_h, mirrored, mp_version
-```
-
-- meta는 npz의 최상위 키로 저장한다(`np.load(path)["word"]`). 같은 이름의 파일은 덮어쓰지 않고 회차를 올린다. 저장 폴더는 `SIGNLENS_CAPTURE_DIR`로 바꾼다.
-
-- 좌표는 MediaPipe 원본 0~1 값이다. 정규화는 학습과 추론이 같은 전처리 함수로 한다.
-- 영상은 저장하지 않는다. 이 파일은 `data/` 아래에 두므로 커밋하지 않는다.
-
-- IMPORTANT: 형식을 바꾸면 이 절과 양쪽 코드를 함께 고치고, 팀에 알려야 한다고 말한다.
+- IMPORTANT: 형식을 바꾸면 이 절과 `docs/protocol.md`, 양쪽 코드를 함께 고치고, 팀에 알려야 한다고 말한다.
 
 ## 좌표와 모델
 
@@ -225,30 +199,22 @@ meta: word, is_question, speaker(이름 대신 s01 같은 코드), fps, img_w, i
 
 ## 실행 명령
 
-저장소 루트에서 실행한다. 아래 명령은 임시 데이터 기준으로 확인했다.
+저장소 루트에서 실행한다. 아래 명령은 임시 데이터 기준으로 확인했다. 나머지 테스트 명령은 README의 개발 환경 절에 있다.
 
 ```
 pip install -r server/requirements.txt     # 서버 실행
 python -m server                           # https://노트북IP:8443/ (태블릿), /capture/ (스마트폰)
 pip install -r eval/requirements.txt       # 평가 도구
 python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
-python eval/test_conversation.py            # 대화 모드(문장 2개, 다시, 수동 문장 끝, 15초 제한)와 단어 모드 확인
-python model/test_word_recognition.py      # 합성 좌표로 기준 동작 생성과 단어 인식 확인
-python eval/test_real_word.py              # SIGNLENS_MOCK=0 단어 모드(합성 좌표, 프레임 밀림 처리)
-python eval/test_real_conversation.py      # SIGNLENS_MOCK=0 대화 모드(짧은 멈춤, window 방식)
 python -m model.build_templates --exclude-speaker s04   # data/capture에서 기준 동작 생성(models/templates/)
 python eval/evaluate_real.py --speaker s04              # 평가용 화자 정확도, WER, 응답 시간(촬영 좌표 필요)
-python eval/test_confidence.py             # 낮은 인식 확률이 retry로 바뀌는지 확인
-node eval/test_confirm.js                  # 확인 버튼 전 음성 없음, 다시 버튼, 다시 표현해 주세요 확인
-node eval/test_caption.js                  # 직원 음성 자막 로직 확인(가짜 인식기 사용, 실제 마이크는 쓰지 않음)
 ```
 
-- 좌표 추출 테스트(Python 3.14, MediaPipe 1.4.0에서 확인): `pip install -r model/requirements.txt pytest` 후 `python -m pytest model`
-- 좌표 전용 촬영 테스트: `pip install -r model/requirements.txt pytest httpx` 후 `python -m pytest model server`. 실제 촬영은 `python -m server`를 띄우고 스마트폰에서 `/capture/record.html`을 연다(`models/`에 모델 3개가 있어야 한다). 저장한 파일은 `data/capture/`에 생기며 커밋하지 않는다.
-- 사전학습 모델 3개(`hand_landmarker.task`, `pose_landmarker_lite.task`, `face_landmarker.task`)는 `models/`에 직접 내려받는다(커밋 금지). 없으면 실제 모델 테스트 1개만 건너뛴다.
 - 대화 모드는 `.env`에 `SIGNLENS_INPUT_MODE=conversation`을 쓰고 `python -m server`로 실행한다. PowerShell에서는 `변수=값 명령` 형식이 되지 않는다.
+- 실제 인식을 켜려면 `pip install -r model/requirements.txt`, `models/`의 사전학습 모델 3개(`hand_landmarker.task`, `pose_landmarker_lite.task`, `face_landmarker.task`, 직접 내려받고 커밋 금지), `models/templates/`의 기준 동작이 필요하고 `.env`에 `SIGNLENS_MOCK=0`을 넣는다.
+- 촬영은 `python -m server`를 띄우고 스마트폰에서 `/capture/record.html`을 연다. 저장한 파일은 `data/capture/`에 생기며 커밋하지 않는다.
 - 인증서가 없으면 HTTP로 뜬다. 스마트폰 카메라를 쓰려면 README의 HTTPS 절을 따른다.
-- AI 허브 학습 명령은 아직 없다. 실제 인식을 켜려면 `pip install -r model/requirements.txt`, `models/`의 모델 3개, `models/templates/`의 기준 동작이 필요하고 `.env`에 `SIGNLENS_MOCK=0`을 넣는다.
+- AI 허브 학습 명령은 아직 없다.
 
 ## 아직 정하지 않은 것
 

@@ -43,6 +43,21 @@ python -m server
 - `SIGNLENS_INPUT_MODE=conversation`으로 실행하면 대화 모드가 켜집니다. `.env.example`의 `SIGNLENS_SENTENCE_PAUSE`(문장 끝 판단 시간)와 `SIGNLENS_MAX_SENTENCE`(한 문장 최대 길이)로 조절합니다.
 - 흐름 확인: `pip install -r eval/requirements.txt` 후 `python eval/smoke.py`
 
+**테스트 명령** (저장소 루트에서)
+
+```
+python eval/test_conversation.py            # 대화 모드(문장 2개, 다시, 수동 문장 끝, 15초 제한)와 단어 모드 확인
+python model/test_word_recognition.py      # 합성 좌표로 기준 동작 생성과 단어 인식 확인
+python eval/test_real_word.py              # SIGNLENS_MOCK=0 단어 모드(합성 좌표, 프레임 밀림 처리)
+python eval/test_real_conversation.py      # SIGNLENS_MOCK=0 대화 모드(짧은 멈춤, window 방식)
+python eval/test_confidence.py             # 낮은 인식 확률이 retry로 바뀌는지 확인
+node eval/test_confirm.js                  # 확인 버튼 전 음성 없음, 다시 버튼, 다시 표현해 주세요 확인
+node eval/test_caption.js                  # 직원 음성 자막 로직 확인(가짜 인식기 사용, 실제 마이크는 쓰지 않음)
+```
+
+- 좌표 추출 테스트(Python 3.14, MediaPipe 1.4.0에서 확인): `pip install -r model/requirements.txt pytest` 후 `python -m pytest model`
+- 좌표 전용 촬영 테스트: `pip install -r model/requirements.txt pytest httpx` 후 `python -m pytest model server`. 실제 촬영은 `python -m server`를 띄우고 스마트폰에서 `/capture/record.html`을 연다(`models/`에 모델 3개가 있어야 한다). 사전학습 모델이 없으면 실제 모델 테스트 1개만 건너뜁니다.
+
 #### 스마트폰과 태블릿에서 HTTPS 열기
 
 스마트폰 카메라와 마이크는 HTTPS에서만 열립니다. **시연은 Windows 핫스팟(`192.168.137.1`)을 기본으로 합니다.** 발표장 와이파이는 IP가 바뀔 수 있고 기기 사이 접속을 막는 곳도 있습니다.
