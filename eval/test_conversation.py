@@ -23,7 +23,14 @@ import server.main as srv  # noqa: E402
 
 sentence_calls: list[list[str]] = []
 _orig_make = convmod.make_sentence
-convmod.make_sentence = lambda w, q: (sentence_calls.append(list(w)), _orig_make(w, q))[1]
+
+
+async def _counting_make(w, q):
+    sentence_calls.append(list(w))
+    return await _orig_make(w, q)
+
+
+convmod.make_sentence = _counting_make
 
 
 def send(ws, **msg):
