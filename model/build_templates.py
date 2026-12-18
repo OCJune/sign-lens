@@ -25,8 +25,12 @@ from model.similarity import SimilarityRecognizer, dtw_distance
 MARGIN_RATIO = 0.95  # 임시 값. 측정으로 정한 값이 아니다.
 
 
-def load_recordings(root: Path, exclude: set[str], config: dict) -> tuple[list[tuple[str, str, np.ndarray]], int]:
-    """(단어, 화자, 특징) 목록과 전처리에 실패해 건너뛴 개수. 제외 화자의 파일은 열지 않는다."""
+def load_recordings(root: Path, exclude: set[str], config: dict, seconds: list[float] | None = None
+                    ) -> tuple[list[tuple[str, str, np.ndarray]], int]:
+    """(단어, 화자, 특징) 목록과 전처리에 실패해 건너뛴 개수. 제외 화자의 파일은 열지 않는다.
+
+    seconds를 넘기면 손이 보인 구간의 길이(초)를 담아 준다.
+    """
     items, skipped = [], 0
     for path in sorted(Path(root).glob("*/*.npz")):
         speaker = path.stem.split("_")[0]
@@ -37,6 +41,9 @@ def load_recordings(root: Path, exclude: set[str], config: dict) -> tuple[list[t
             if meta["speaker"] in exclude:
                 continue
             items.append((meta["word"], meta["speaker"], pp.preprocess(xy, valid, config)))
+            if seconds is not None and meta["fps"] > 0:
+                hands = valid[:, pp.L_HAND].any(axis=1) | valid[:, pp.R_HAND].any(axis=1)
+                seconds.append(float(hands.sum()) / meta["fps"])
         except (pp.PreprocessError, ValueError, KeyError):
             skipped += 1
     return items, skipped
@@ -100,7 +107,8 @@ def build(data_dir: Path, out_dir: Path, exclude: set[str], max_per_word: int = 
     # 손이 보이는 구간 앞뒤의 대기 프레임을 남기지 않는다. 실시간 구간은 움직임이 시작될 때부터
     # 잘려서 들어오므로, 앞뒤 여유 프레임 수가 달라도 같은 특징이 나와야 한다.
     config = {**pp.DEFAULT_CONFIG, "trim_margin": 0}
-    items, skipped = load_recordings(data_dir, exclude, config)
+    seconds: list[float] = []
+    items, skipped = load_recordings(data_dir, exclude, config, seconds)
     if not items:
         raise SystemExit(f"촬영 좌표가 없다: {data_dir}. /capture/record.html로 촬영한다(제외 화자: {sorted(exclude)})")
     speakers = sorted({s for _, s, _ in items})
@@ -113,6 +121,7 @@ def build(data_dir: Path, out_dir: Path, exclude: set[str], max_per_word: int = 
     np.savez_compressed(out_dir / "templates.npz", **{f"t{i}": templates[w] for i, w in enumerate(words)})
     report = {
         "words": words, "metric": "dtw", "threshold": loso["threshold"], "margin_ratio": MARGIN_RATIO,
+        "typical_seconds": round(float(np.median(seconds)), 3) if seconds else 1.2,
         "excluded_speakers": sorted(exclude), "speakers": speakers, "max_templates": max_per_word,
         "templates_per_word": {w: int(len(templates[w])) for w in words},
         "recordings": len(items), "skipped": skipped,

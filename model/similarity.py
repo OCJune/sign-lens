@@ -48,7 +48,7 @@ class SimilarityRecognizer:
     """templates: {단어: (개수, T, D) 배열}. 한 단어에 기준 동작이 많을수록 응답이 느려진다."""
 
     def __init__(self, templates: dict[str, np.ndarray], threshold: float, margin_ratio: float = 0.95,
-                 config: dict | None = None):
+                 config: dict | None = None, typical_seconds: float = 1.2):
         if not templates:
             raise ValueError("기준 동작이 없다")
         self.templates = templates
@@ -57,6 +57,7 @@ class SimilarityRecognizer:
         self.margin_ratio = float(margin_ratio)
         self.config = {**pp.DEFAULT_CONFIG, **(config or {})}
         self.conf_threshold = float(self.config["conf_threshold"])
+        self.typical_seconds = float(typical_seconds)  # 한 단어의 보통 길이(촬영 기준). 겹치는 창의 길이에 쓴다
 
     @classmethod
     def load(cls, folder: str | Path | None = None) -> "SimilarityRecognizer":
@@ -69,7 +70,7 @@ class SimilarityRecognizer:
         config = pp.load_config(folder / "preprocess_config.json")
         with np.load(folder / "templates.npz", allow_pickle=False) as z:
             templates = {w: z[f"t{i}"] for i, w in enumerate(sc["words"])}
-        return cls(templates, sc["threshold"], sc.get("margin_ratio", 0.95), config)
+        return cls(templates, sc["threshold"], sc.get("margin_ratio", 0.95), config, sc.get("typical_seconds", 1.2))
 
     def features(self, xy: np.ndarray, valid: np.ndarray) -> np.ndarray:
         return pp.preprocess(xy, valid, self.config)

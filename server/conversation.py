@@ -47,6 +47,11 @@ def word_pause_seconds() -> float:
     return min(_seconds("SIGNLENS_WORD_PAUSE", 0.4), pause_seconds() * 0.9)
 
 
+def segment_mode() -> str:
+    """pause: 짧은 멈춤을 단어 경계로 본다(기본). window: 멈춤 없이 이어지는 동작을 겹치는 창으로 훑는다."""
+    return "window" if os.getenv("SIGNLENS_SEGMENT", "pause") == "window" else "pause"
+
+
 def max_sentence_seconds() -> float:
     """한 문장이 이 시간을 넘으면 끊고 retry를 보낸다."""
     return _seconds("SIGNLENS_MAX_SENTENCE", 15.0)
@@ -66,8 +71,10 @@ class Conversation:
         self._max_task: asyncio.Task | None = None
         # 실제 인식(SIGNLENS_MOCK=0): 현재 단어 구간의 좌표만 둔다
         self._extractor = None
+        self._extractor_loop = None
         self._motion = MotionTracker()
         self._seg: list[FrameLandmarks] = []
+        self._seg_at: list[float] = []  # window 방식에서 창을 시간으로 자를 때 쓴다
         self._moving = 0  # 현재 구간에서 움직인 프레임 수
         self._last_move = 0.0
         self._in_seg = False
@@ -86,6 +93,7 @@ class Conversation:
             self._extractor.reset()
         self._motion.reset()
         self._seg = []
+        self._seg_at = []
         self._moving = 0
         self._in_seg = False
         for task in self._word_tasks:
@@ -140,10 +148,14 @@ class Conversation:
             return  # 확인, 음성 출력, 답변 중과 문장 처리 중에는 프레임을 쓰지 않는다
         self.frames += 1
         if not mock_enabled() and jpeg is not None:
-            if self._extractor is None:
+            loop = asyncio.get_running_loop()
+            if self._extractor is None or self._extractor_loop is not loop:
                 from server.extract import FrameExtractor
 
+                if self._extractor:
+                    self._extractor.close()
                 self._extractor = FrameExtractor(sink=self._on_landmarks, keep=False)
+                self._extractor_loop = loop
             self._extractor.submit(jpeg)
         if self.frames == 1:
             self._max_task = asyncio.create_task(self._max_timeout())
@@ -160,6 +172,8 @@ class Conversation:
             self._in_seg = True
         if self._in_seg:
             self._seg.append(lm)
+            if segment_mode() == "window":
+                self._seg_at.append(at)
 
     def _close_segment(self) -> None:
         """쉬는 시간이 단어 경계를 넘었다. 지금까지의 구간을 인식하러 보낸다."""
@@ -179,6 +193,17 @@ class Conversation:
             print(f"단어 인식 실패: {e}")
             return {"status": "retry", "word": None, "confidence": 0.0, "is_question": False}
 
+    @staticmethod
+    async def _recognize_windows(seg: list[FrameLandmarks], at: list[float]) -> dict:
+        from model.windows import recognize_windows
+        from model.word_recognizer import get_recognizer
+
+        try:
+            return await asyncio.to_thread(lambda: recognize_windows(get_recognizer(), seg, at))
+        except Exception as e:  # 기준 동작이 없는 경우 포함. 추측하지 않고 retry로 처리한다
+            print(f"문장 인식 실패: {e}")
+            return dict(RETRY)
+
     async def _watch(self) -> None:
         """쉬는 시간을 재서 단어 경계와 문장 끝을 정한다."""
         while self.state == "signing" and not self._busy:
@@ -188,14 +213,18 @@ class Conversation:
             if not (self._in_seg or self._word_tasks):
                 continue  # 아직 아무 동작도 없었다
             rest = time.monotonic() - self._last_move
-            if self._in_seg and rest >= word_pause_seconds():
+            if self._in_seg and rest >= word_pause_seconds() and segment_mode() == "pause":
                 self._close_segment()
-            if not self._in_seg and rest >= pause_seconds():
+            if rest >= pause_seconds() and (segment_mode() == "window" or not self._in_seg):
                 await self._finish()
                 return
 
     async def _collect_words(self) -> dict:
         """닫힌 구간들의 인식 결과를 순서대로 모아 문장 결과로 만든다."""
+        if segment_mode() == "window":
+            seg, at = self._seg, self._seg_at
+            self._seg, self._seg_at, self._in_seg = [], [], False
+            return await self._recognize_windows(seg, at)
         if self._in_seg:
             self._close_segment()
         results = [await t for t in self._word_tasks]
