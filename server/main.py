@@ -11,6 +11,7 @@ load_dotenv(ROOT / ".env")
 
 from model.recognizer import mock_enabled, recognize  # noqa: E402
 from server.conversation import Conversation, input_mode  # noqa: E402
+from server.record import record_session  # noqa: E402
 from server.sentence import make_sentence  # noqa: E402
 
 app = FastAPI()
@@ -139,6 +140,13 @@ async def capture(ws: WebSocket) -> None:
             frames = 0
             await ws.send_json(result)
             await broadcast({"type": "word", **result})
+
+
+@app.websocket("/ws/record")
+async def record(ws: WebSocket) -> None:
+    """좌표 전용 촬영 도구. 프레임은 좌표로 바꾼 뒤 버리고 npz만 저장한다."""
+    await ws.accept()
+    await record_session(ws)
 
 
 app.mount("/capture", StaticFiles(directory=ROOT / "capture", html=True), name="capture")
