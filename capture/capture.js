@@ -12,13 +12,27 @@ function setResult(text) {
   document.getElementById("result").textContent = text;
 }
 
+const LABELS = { idle: "대기 중", recording: "촬영 중", thinking: "인식 중" };
+let thinkingTimer = null;
+
+function setState(state) {
+  clearTimeout(thinkingTimer);
+  const el = document.getElementById("status");
+  el.dataset.state = state;
+  el.textContent = LABELS[state];
+  // 서버 응답이 오지 않아도 화면이 멈추지 않게 한다
+  if (state === "thinking") thinkingTimer = setTimeout(() => setState("idle"), 5000);
+}
+
 ws.onmessage = (e) => {
+  setState("idle");
   const r = JSON.parse(e.data);
   setResult(r.status === "ok" ? r.word : "다시 표현해 주세요");
 };
 
 ws.onclose = () => {
   stopSending();
+  setState("idle");
   document.getElementById("start").disabled = true;
   document.getElementById("end").disabled = true;
   setResult("서버와 연결이 끊겼어요. 화면을 새로 열어 주세요.");
@@ -51,12 +65,16 @@ document.getElementById("start").onclick = () => {
   document.getElementById("start").disabled = true;
   document.getElementById("end").disabled = false;
   ws.send(JSON.stringify({ type: "word_start" }));
+  setState("recording");
   timer = setInterval(sendFrame, 1000 / FPS);
 };
 
 document.getElementById("end").onclick = () => {
   stopSending();
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "word_end" }));
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "word_end" }));
+    setState("thinking");
+  }
   document.getElementById("start").disabled = false;
   document.getElementById("end").disabled = true;
 };

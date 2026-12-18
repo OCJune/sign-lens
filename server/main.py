@@ -61,21 +61,31 @@ async def capture(ws: WebSocket) -> None:
     """
     await ws.accept()
     frames = 0
+    in_word = False  # word_start와 word_end 사이에만 true
     while True:
         message = await ws.receive()
         if message["type"] == "websocket.disconnect":
             return
         if message.get("bytes") is not None:
-            frames += 1
+            if in_word:
+                frames += 1
             continue
         try:
             data = json.loads(message.get("text") or "")
         except json.JSONDecodeError:
             continue
-        if data.get("type") == "word_start":
+        kind = data.get("type") if isinstance(data, dict) else None
+        if kind == "word_start":
             frames = 0
-        elif data.get("type") == "word_end":
-            result = recognize(frames, force_retry=bool(data.get("mock_retry")))
+            in_word = True
+        elif kind == "word_end":
+            was_in_word, in_word = in_word, False
+            if was_in_word and frames > 0:
+                result = recognize(frames, force_retry=bool(data.get("mock_retry")))
+            else:
+                # 구간이 없거나 프레임이 없으면 추측하지 않고 다시 입력을 요청한다
+                result = {"status": "retry", "word": None, "confidence": 0.0, "is_question": False}
+            frames = 0
             await ws.send_json(result)
             await broadcast({"type": "word", **result})
 
