@@ -1,8 +1,10 @@
+import asyncio
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -10,10 +12,18 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 from model.recognizer import mock_enabled, recognize  # noqa: E402
+from server.confidence import gate_word  # noqa: E402
 from server.conversation import Conversation, input_mode  # noqa: E402
-from server.sentence import make_sentence  # noqa: E402
+from server.sentence import make_sentence, prepare as prepare_llm  # noqa: E402
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await asyncio.to_thread(prepare_llm)  # 이벤트 루프를 막지 않고 LLM 클라이언트를 준비한다
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 tablets: set[WebSocket] = set()
 phones: set[WebSocket] = set()
 
@@ -51,7 +61,10 @@ def config() -> dict:
 
 @app.post("/api/sentence")
 async def sentence(req: SentenceRequest) -> dict:
-    result = make_sentence(req.words, req.is_question)
+    if not req.words:
+        # 단어가 없으면 LLM이 내용을 지어낼 수 있으므로 문장화하지 않는다
+        raise HTTPException(status_code=400, detail="words가 비어 있습니다")
+    result = await make_sentence(req.words, req.is_question)
     await broadcast({"type": "sentence", **result})
     return result
 
@@ -132,7 +145,7 @@ async def capture(ws: WebSocket) -> None:
         elif kind == "word_end":
             was_in_word, in_word = in_word, False
             if was_in_word and frames > 0:
-                result = recognize(frames, force_retry=bool(data.get("mock_retry")))
+                result = gate_word(recognize(frames, force_retry=bool(data.get("mock_retry"))))
             else:
                 # 구간이 없거나 프레임이 없으면 추측하지 않고 다시 입력을 요청한다
                 result = {"status": "retry", "word": None, "confidence": 0.0, "is_question": False}

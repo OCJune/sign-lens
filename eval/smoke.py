@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ["SIGNLENS_MOCK"] = "1"
 os.environ["SIGNLENS_INPUT_MODE"] = "word"
+os.environ["GEMINI_API_KEY"] = ""  # .env의 실제 키가 읽혀 Gemini를 부르지 않게 비워 둔다
 
 from fastapi.testclient import TestClient  # noqa: E402
 

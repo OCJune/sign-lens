@@ -53,6 +53,7 @@
 
 - LLM은 문장마다 한 번만 호출한다. 대화 모드는 문장이 끝난 직후, 단어 모드는 입력 완료 뒤에 부른다. 프롬프트에 "입력에 없는 내용은 덧붙이지 않는다"를 넣는다.
 - LLM이 오류를 내거나 늦으면 미리 준비한 문장 틀로 대신한다. 화면이 멈추면 안 된다.
+- LLM은 Google Gemini API다. 키는 `GEMINI_API_KEY`, 모델 이름은 `LLM_MODEL`(기본 `gemini-3.8-flash`), 응답을 기다리는 시간은 `LLM_TIMEOUT_SEC`(기본 2초, 측정 전 임시 값)로 서버 환경변수에서만 읽는다. 키가 없으면 문장 틀만 쓴다. LLM은 `{sentence, used_words, need_retry}` JSON으로 답하게 하고, JSON이 아니거나 입력에 없는 단어를 썼거나 `need_retry`가 true이면 문장 틀로 대신한다. 서버는 시작할 때 클라이언트를 미리 만들어 첫 호출 지연을 줄인다.
 - 의문문 여부는 눈썹과 고개의 움직임으로 판단한다.
 
 ## 폴더와 담당
@@ -215,6 +216,8 @@ pip install -r eval/requirements.txt       # 평가 도구
 python eval/smoke.py                       # 대본 2장면과 다시 입력 흐름 확인
 python eval/test_conversation.py            # 대화 모드(문장 2개, 다시, 수동 문장 끝, 15초 제한)와 단어 모드 확인
 SIGNLENS_INPUT_MODE=conversation python -m server   # 대화 모드로 서버 실행
+python eval/test_confidence.py             # 낮은 인식 확률이 retry로 바뀌는지 확인
+node eval/test_confirm.js                  # 확인 버튼 전 음성 없음, 다시 버튼, 다시 표현해 주세요 확인
 ```
 
 - 좌표 추출 테스트(Python 3.14, MediaPipe 1.4.0에서 확인): `pip install -r model/requirements.txt pytest` 후 `python -m pytest model`
@@ -226,7 +229,6 @@ SIGNLENS_INPUT_MODE=conversation python -m server   # 대화 모드로 서버 �
 
 아래 항목은 임의로 확정하지 말고 담당자에게 묻는다. 정해지면 해당 절에 반영하고 여기서 지운다.
 
-- 번역에 쓸 LLM의 이름과 API 주소
 - 코드 컨벤션(스택은 정해졌다)
-- 인식 확률 기준값, 고정 프레임 수
+- 인식 확률 기준값(임시 값 0.7이 `SIGNLENS_CONF_THRESHOLD`에 들어 있다. 측정 전이라 확정이 아니다), 고정 프레임 수
 - 평가용 팀원
