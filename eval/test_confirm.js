@@ -198,6 +198,7 @@ async function prepared(mode, voices) {
     t.lastUtterance().onerror();
     assert.strictEqual(t.el("notice").textContent, FAIL_TEXT);
     assert.strictEqual(t.count("speak_done"), 1);
+    t.lastUtterance().onstart();
     t.lastUtterance().onend();
     assert.strictEqual(t.count("speak_done"), 1, "이어서 onend가 와도 늘지 않는다");
     console.log("통과: 오류 안내, speak_done 한 번만");
@@ -207,6 +208,7 @@ async function prepared(mode, voices) {
     const t = await prepared("word");
     t.el("confirm").onclick();
     assert.strictEqual(t.el("confirm").disabled, true);
+    t.lastUtterance().onstart();
     t.lastUtterance().onend();
     assert.strictEqual(t.el("confirm").disabled, false);
     t.el("confirm").onclick(); // 풀린 뒤에는 다시 재생할 수 있다
@@ -222,10 +224,41 @@ async function prepared(mode, voices) {
     t.el("confirm").onclick();
     assert.deepStrictEqual(t.captionCalls, ["stop"], "확인을 누르면 자막 인식을 멈춘다");
     assert.strictEqual(t.el("listening").textContent, "직원 음성 인식: 멈춤");
+    t.lastUtterance().onstart();
     t.lastUtterance().onend();
     assert.deepStrictEqual(t.captionCalls, ["stop", "start"], "재생이 끝나면 다시 켠다");
     assert.strictEqual(t.el("listening").textContent, "직원 음성 인식: 켜짐");
     console.log("통과: 단어 모드 - 음성 출력 중 자막 인식 멈춤, 끝나면 켜짐");
+  }
+  // 새 문장이 오면 앞의 "다시 표현해 주세요"를 지운다
+  {
+    const t = await prepared("word");
+    t.push({ type: "word", status: "retry", word: null, confidence: 0.4, is_question: false });
+    assert.strictEqual(t.el("notice").textContent, "다시 표현해 주세요");
+    t.push({ type: "sentence", sentence: "서류는 어디에서 받나요?", source: "template" });
+    assert.strictEqual(t.el("notice").textContent, "");
+    console.log("통과: sentence를 받으면 안내를 지움");
+  }
+  // 소리가 시작되지 않고 끝나면 안내하고 speak_done은 한 번만 보낸다
+  {
+    const t = await prepared("conversation");
+    t.el("confirm").onclick();
+    t.lastUtterance().onend(); // onstart 없이 끝남
+    assert.strictEqual(t.el("notice").textContent, FAIL_TEXT);
+    assert.strictEqual(t.count("speak_done"), 1);
+    t.lastUtterance().onend();
+    assert.strictEqual(t.count("speak_done"), 1);
+    console.log("통과: onstart 없이 onend - 안내, speak_done 한 번");
+  }
+  // 소리가 시작된 뒤 끝나면 안내하지 않는다
+  {
+    const t = await prepared("conversation");
+    t.el("confirm").onclick();
+    t.lastUtterance().onstart();
+    t.lastUtterance().onend();
+    assert.strictEqual(t.el("notice").textContent, "");
+    assert.strictEqual(t.count("speak_done"), 1);
+    console.log("통과: onstart 뒤 onend - 안내 없음");
   }
   // 음성 출력은 확인 버튼 처리 안에만 있다
   {
@@ -237,5 +270,5 @@ async function prepared(mode, voices) {
     assert(start < at && at < end, "speak는 확인 버튼 클릭 처리 안에 있어야 한다");
     console.log("통과: 자동 재생 경로 없음");
   }
-  console.log("16개 확인 완료");
+  console.log("19개 확인 완료");
 })().catch((e) => { console.error(e); process.exit(1); });
